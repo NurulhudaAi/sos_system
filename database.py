@@ -9,6 +9,7 @@ Schema ตรงกับ PRD Section 10.1 — Incident Collection:
   reviewedBy, resolvedBy, metadata, etc.
 """
 import os
+import sys
 import logging
 import threading
 import uuid
@@ -16,6 +17,7 @@ from datetime import datetime, timedelta, UTC
 from typing import Optional, Dict, Any, List, Tuple
 from pathlib import Path
 import base64
+from security import append_snapshot_sig, mask_url, is_valid_rtsp_secret_hex
 try:
     from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 except Exception:
@@ -46,31 +48,42 @@ SOURCE_EVENTS_COLLECTION = os.getenv("MONGODB_SOURCE_EVENTS_COLLECTION", "source
 
 # ─── Thread-local connection pool (1 client ต่อ thread) ──────────────────────
 _local = threading.local()
+_indexes_lock = threading.Lock()
+_indexes_ensured = False
 
 
 def path_to_snapshot_url(file_path: Optional[str]) -> Optional[str]:
-    """แปลง local file path เป็น HTTP URL สำหรับ snapshot serve"""
+    """แปลง local file path เป็น HTTP URL สำหรับ snapshot serve (แนบ HMAC ?sig= ถ้าตั้ง AI_SERVICE_KEY)"""
     if not file_path:
         return None
-    from pathlib import Path
     p = Path(file_path)
     filename = p.name
-    return f"{SNAPSHOT_SERVER_URL}/snapshot/{filename}"
+    base_url = os.getenv("SNAPSHOT_SERVER_URL", SNAPSHOT_SERVER_URL).rstrip("/")
+    raw_url = f"{base_url}/snapshot/{filename}"
+    return append_snapshot_sig(raw_url, filename)
+
+
+def _should_use_tls(uri: str) -> bool:
+    """Enable TLS automatically for Atlas (`mongodb+srv://`) or explicit TLS flags,
+    while allowing plain TCP for local/on-prem MongoDB instances without TLS."""
+    explicit = os.getenv("MONGODB_TLS", "").strip().lower()
+    if explicit in ("1", "true", "yes"):
+        return True
+    if explicit in ("0", "false", "no"):
+        return False
+    low = uri.lower()
+    if "tls=false" in low or "ssl=false" in low:
+        return False
+    return low.startswith("mongodb+srv://") or ("tls=true" in low) or ("ssl=true" in low)
 
 
 def _get_client() -> MongoClient:
     """คืน MongoClient แบบ thread-local — สร้างครั้งเดียวต่อ thread"""
-    if not hasattr(_local, "client") or _local.client is None:
-        # [W4] tlsAllowInvalidCertificates ปิดใน production, เปิดเฉพาะ dev
-        APP_ENV = os.getenv("APP_ENV", "development")
-        _tls_allow_invalid = (APP_ENV != "production")
-        if _tls_allow_invalid:
-            logger.warning("tlsAllowInvalidCertificates=True (dev mode). "
-                           "Set APP_ENV=production to disable.")
-        _local.client = MongoClient(
-            MONGODB_URI,
-            tls=True,
-            tlsAllowInvalidCertificates=_tls_allow_invalid,
+    uri = os.getenv("MONGODB_URI", MONGODB_URI)
+    if not hasattr(_local, "client") or _local.client is None or getattr(_local, "uri", None) != uri:
+        app_env = os.getenv("APP_ENV", "development").strip().lower()
+        use_tls = _should_use_tls(uri)
+        kwargs: Dict[str, Any] = dict(
             retryWrites=True,
             serverSelectionTimeoutMS=10000,
             connectTimeoutMS=10000,
@@ -78,13 +91,31 @@ def _get_client() -> MongoClient:
             maxPoolSize=50,
             minPoolSize=0,
         )
+        if use_tls:
+            _tls_allow_invalid = (app_env != "production")
+            if _tls_allow_invalid:
+                logger.warning("tlsAllowInvalidCertificates=True (dev mode). "
+                               "Set APP_ENV=production to disable.")
+            kwargs["tls"] = True
+            kwargs["tlsAllowInvalidCertificates"] = _tls_allow_invalid
+
+        _local.client = MongoClient(uri, **kwargs)
+        _local.uri = uri
         logger.info("MongoDB client created")
     return _local.client
 
 
-def _get_db():
-    """คืน database instance"""
-    return _get_client()[MONGODB_DB_NAME]
+def _get_db(ensure_indexes: bool = False):
+    """คืน database instance (สร้าง index แบบ lazy ครั้งแรกที่มีการเขียนข้อมูล)"""
+    global _indexes_ensured
+    db_name = os.getenv("MONGODB_DB_NAME", MONGODB_DB_NAME)
+    db = _get_client()[db_name]
+    if ensure_indexes and not _indexes_ensured:
+        with _indexes_lock:
+            if not _indexes_ensured:
+                _indexes_ensured = True
+                _create_indexes(db)
+    return db
 
 
 def _utcnow():
@@ -175,7 +206,7 @@ def insert_incident(
         "metadata":           { "cameraId": "cam-001", ... }
     }
     """
-    db  = _get_db()
+    db  = _get_db(ensure_indexes=True)
     now = _utcnow()
 
     # Parse timestamp string → datetime
@@ -185,26 +216,41 @@ def insert_incident(
         ts = now
 
     meta = dict(metadata or {})
+    # Sanitize any stream URL credentials in metadata
+    if "source_id" in meta and isinstance(meta["source_id"], str):
+        meta["source_id"] = mask_url(meta["source_id"])
+    if "source" in meta and isinstance(meta["source"], str):
+        meta["source"] = mask_url(meta["source"])
+
     img_p = meta.get("image_path") or meta.get("imagePath")
-    s_url = meta.get("snapshotUrl") or meta.get("snapshot_base64")
+    s_url = meta.get("snapshotUrl")
+    raw_b64_in = meta.pop("snapshot_base64", None)
+    if not s_url and raw_b64_in:
+        s_url = raw_b64_in if str(raw_b64_in).startswith("data:image") else f"data:image/jpeg;base64,{raw_b64_in}"
     if not s_url and img_p:
         if str(img_p).startswith("data:image"):
             s_url = str(img_p)
         else:
             s_url = path_to_snapshot_url(img_p)
-    if s_url:
-        meta["snapshotUrl"] = s_url
+
+    # [PROD] Prevent 4x Base64 document bloat: keep `snapshotUrl` at top-level only
+    # and strip giant data-URIs out of nested `metadata`.
+    meta.pop("snapshotUrl", None)
+    if isinstance(meta.get("imagePath"), str) and meta["imagePath"].startswith("data:image"):
+        meta.pop("imagePath", None)
 
     # Harmonize metadata fields to match frontend expectation
     if "source_id" in meta and "cameraId" not in meta:
         meta["cameraId"] = meta["source_id"]
+    elif "cameraId" in meta and isinstance(meta["cameraId"], str):
+        meta["cameraId"] = mask_url(meta["cameraId"])
 
-    raw_b64 = meta.get("snapshot_base64")
-    if not raw_b64 and s_url and str(s_url).startswith("data:image"):
-        try:
-            raw_b64 = str(s_url).split(",", 1)[1]
-        except Exception:
-            raw_b64 = str(s_url)
+    store_raw_b64 = os.getenv("STORE_RAW_BASE64", "false").strip().lower() in ("1", "true", "yes")
+    raw_b64 = None
+    if store_raw_b64:
+        raw_b64 = raw_b64_in
+        if not raw_b64 and s_url and str(s_url).startswith("data:image"):
+            raw_b64 = str(s_url).split(",", 1)[1] if "," in str(s_url) else str(s_url)
 
     doc = {
         # ─── ID ───────────────────────────────────────
@@ -285,22 +331,25 @@ def insert_object_event(
     alert_raised:        bool            = False,
 ) -> str:
     """บันทึก Object Guardian event → object_events. คืนค่า inserted_id"""
-    db  = _get_db()
+    db  = _get_db(ensure_indexes=True)
     now = _utcnow()
+    safe_meta = dict(meta or {})
+    if "source_id" in safe_meta and isinstance(safe_meta["source_id"], str):
+        safe_meta["source_id"] = mask_url(safe_meta["source_id"])
 
     doc = {
         "created_at":         now,
         "event_type":         event_type,
         "track_id":           track_id,
         "person_track_id":    person_track_id,
-        "source_id":          source_id,
+        "source_id":          mask_url(source_id) if source_id else source_id,
         "location":           location,
         "class_name":         class_name,
         "confidence":         confidence,
         "bbox":               bbox or [],
         "image_path":         image_path,
         "seconds_unattended": seconds_unattended,
-        "meta":               _bson_safe(meta or {}),
+        "meta":               _bson_safe(safe_meta),
         "alert_raised":       alert_raised,
     }
 
@@ -356,18 +405,20 @@ def insert_source_status(
     """บันทึกสถานะการเชื่อมต่อ source ลง collection แยก เพื่อไม่ปะปนกับ incident FRD"""
     try:
         db = _get_db()
+        safe_id = mask_url(source_id)
+        safe_path = mask_url(source_path)
         db[SOURCE_EVENTS_COLLECTION].insert_one({
             "created_at": _utcnow(),
-            "source_id": source_id,
-            "source_path": source_path,
+            "source_id": safe_id,
+            "source_path": safe_path,
             "location": location,
             "zone_id": zone_id,
             "status": status,
             "port": port,
             "error": error,
         })
-        logger.info(f"Source status logged in {SOURCE_EVENTS_COLLECTION}: {source_id} | {status}")
-        print(f"[DB] Source status inserted into {SOURCE_EVENTS_COLLECTION}: {source_id} | {status}")
+        logger.info(f"Source status logged in {SOURCE_EVENTS_COLLECTION}: {safe_id} | {status}")
+        print(f"[DB] Source status inserted into {SOURCE_EVENTS_COLLECTION}: {safe_id} | {status}")
         return True
     except Exception as e:
         logger.error(f"Failed to log source status: {e}")
@@ -466,11 +517,10 @@ def resolve_incident(
             update_doc["post_event_status"] = post_event_status
             update_doc["metadata.post_event_status"] = post_event_status
         if recovery_snapshot_url:
-            raw_rec_b64 = recovery_snapshot_url.split(",", 1)[1] if "," in str(recovery_snapshot_url) else str(recovery_snapshot_url)
             update_doc["recoverySnapshotUrl"] = recovery_snapshot_url
-            update_doc["recovery_snapshot_base64"] = raw_rec_b64
-            update_doc["metadata.recoverySnapshotUrl"] = recovery_snapshot_url
-            update_doc["metadata.recovery_snapshot_base64"] = raw_rec_b64
+            if os.getenv("STORE_RAW_BASE64", "false").strip().lower() in ("1", "true", "yes"):
+                raw_rec_b64 = recovery_snapshot_url.split(",", 1)[1] if "," in str(recovery_snapshot_url) else str(recovery_snapshot_url)
+                update_doc["recovery_snapshot_base64"] = raw_rec_b64
         if recovery_image_path:
             update_doc["recoveryImagePath"] = str(recovery_image_path)
             update_doc["metadata.recoveryImagePath"] = str(recovery_image_path)
@@ -478,8 +528,14 @@ def resolve_incident(
             for k, v in extra_meta.items():
                 update_doc[f"metadata.{k}"] = _bson_safe(v)
 
+        # [PROD] Guard: AI auto_recovery must NOT overwrite incidents already claimed
+        # or closed by a human operator (InProgress, Resolved, Closed, Archived).
+        query_filter: Dict[str, Any] = {"event_uuid": event_uuid}
+        if resolved_by == "auto_recovery":
+            query_filter["state"] = {"$in": ["Open", "InReview"]}
+
         result = db[INCIDENTS_COLLECTION].update_one(
-            {"event_uuid": event_uuid},
+            query_filter,
             {"$set": update_doc}
         )
         logger.info(f"Incident {event_uuid} -> {final_state} ({resolved_by}): {notes}")
@@ -508,15 +564,14 @@ def mark_incident_unknown(
             "updatedAt_sys": _utcnow(),
         }
         if last_seen_snapshot_url:
-            raw_last_b64 = (
-                last_seen_snapshot_url.split(",", 1)[1]
-                if "," in str(last_seen_snapshot_url)
-                else str(last_seen_snapshot_url)
-            )
             update_doc["lastSeenSnapshotUrl"] = last_seen_snapshot_url
-            update_doc["last_seen_snapshot_base64"] = raw_last_b64
-            update_doc["metadata.lastSeenSnapshotUrl"] = last_seen_snapshot_url
-            update_doc["metadata.last_seen_snapshot_base64"] = raw_last_b64
+            if os.getenv("STORE_RAW_BASE64", "false").strip().lower() in ("1", "true", "yes"):
+                raw_last_b64 = (
+                    last_seen_snapshot_url.split(",", 1)[1]
+                    if "," in str(last_seen_snapshot_url)
+                    else str(last_seen_snapshot_url)
+                )
+                update_doc["last_seen_snapshot_base64"] = raw_last_b64
         if last_seen_image_path:
             update_doc["lastSeenImagePath"] = str(last_seen_image_path)
             update_doc["metadata.lastSeenImagePath"] = str(last_seen_image_path)
@@ -524,8 +579,9 @@ def mark_incident_unknown(
             for k, v in extra_meta.items():
                 update_doc[f"metadata.{k}"] = _bson_safe(v)
 
+        # [PROD] Guard: only mark Unknown if incident is still Open / InReview
         result = db[INCIDENTS_COLLECTION].update_one(
-            {"event_uuid": event_uuid},
+            {"event_uuid": event_uuid, "state": {"$in": ["Open", "InReview"]}},
             {"$set": update_doc},
         )
         logger.warning(f"Incident {event_uuid} marked Unknown ({reason}): {notes}")
@@ -731,6 +787,10 @@ def encrypt_rtsp_url(plain_url: str, secret_hex: Optional[str] = None) -> Tuple[
     secret = secret_hex or os.getenv("RTSP_SECRET", "")
     if not secret:
         raise ValueError("RTSP_SECRET is not configured in environment")
+    if not is_valid_rtsp_secret_hex(secret):
+        raise ValueError("RTSP_SECRET must be a 64-character hex string (32 bytes for AES-256-GCM)")
+    if AESGCM is None:
+        raise RuntimeError("cryptography package is required for AES-256-GCM encryption")
     key = bytes.fromhex(secret.strip())
     iv = os.urandom(12)  # Standard 96-bit nonce for AES-GCM
     aesgcm = AESGCM(key)
@@ -849,6 +909,29 @@ def update_camera_status(cam_id: str, status: str, error_msg: Optional[str] = No
 
 
 
+def update_camera_ai_heartbeat(cam_id: str, status: str, info: Optional[Dict[str, Any]] = None) -> bool:
+    """[PROD] Record AI-worker liveness on cctv_cameras without touching the
+    backend-owned `status` field.
+
+    Fields: ai_status ('online' | 'degraded' | 'offline'), ai_heartbeat_at, ai_info.
+    A dashboard / alert job should flag cameras whose ai_heartbeat_at is stale
+    (e.g. > 2 min) or ai_status != 'online'.
+    """
+    try:
+        col = _get_db()["cctv_cameras"]
+        update_data: Dict[str, Any] = {"ai_status": status, "ai_heartbeat_at": _utcnow()}
+        if info is not None:
+            update_data["ai_info"] = _bson_safe(info)
+        res = col.update_one(
+            {"$or": [{"code": cam_id}, {"id": cam_id}, {"name": cam_id}, {"position_note": cam_id}]},
+            {"$set": update_data},
+        )
+        return bool(res.matched_count > 0)
+    except Exception as e:
+        logger.warning(f"Failed to update AI heartbeat for {cam_id}: {e}")
+        return False
+
+
 # ─── Health check ─────────────────────────────────────────────────────────────
 
 def health_check() -> bool:
@@ -862,11 +945,8 @@ def health_check() -> bool:
 
 
 # ─── Startup ──────────────────────────────────────────────────────────────────
-# สร้าง index ตอน import
-try:
-    _create_indexes(_get_db())
-except Exception as e:
-    logger.warning(f"Index initialization deferred: {e}")
+# [PROD] Indexes are ensured lazily on first write via `_get_db(ensure_indexes=True)`
+# so importing `database` never blocks or opens network connections at import time.
 
 
 def register_or_update_camera(
@@ -935,7 +1015,7 @@ if __name__ == "__main__":
         cams = get_active_cameras()
         print(f"\nFound {len(cams)} active camera(s) in MongoDB:")
         for c in cams:
-            print(f" - [{c.get('code')}] {c.get('name')} | Path: {c.get('path')} | Active: {c.get('active', True)}")
+            print(f" - [{c.get('code')}] {c.get('name')} | Path: {mask_url(c.get('path'))} | Active: {c.get('active', True)}")
 
     elif args.add_cam:
         if not args.code or not args.url:

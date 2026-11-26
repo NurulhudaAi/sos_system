@@ -1,4 +1,5 @@
 import cv2, yaml, time, logging, requests, threading, os, json, uuid
+from logging.handlers import RotatingFileHandler
 import numpy as np
 from pathlib import Path
 from collections import deque
@@ -7,12 +8,13 @@ from typing import Optional, List, Dict, Any
 
 from utils import frame_to_base64
 
-ALERT_DIR = Path("alerts")
-LOG_DIR   = Path("logs")
-ALERT_DIR.mkdir(exist_ok=True)
-LOG_DIR.mkdir(exist_ok=True)
-STUMBLE_DIR = LOG_DIR/"stumbles"
-STUMBLE_DIR.mkdir(exist_ok=True)
+ROOT = Path(__file__).resolve().parent
+ALERT_DIR = ROOT / "alerts"
+LOG_DIR   = ROOT / "logs"
+ALERT_DIR.mkdir(parents=True, exist_ok=True)
+LOG_DIR.mkdir(parents=True, exist_ok=True)
+STUMBLE_DIR = LOG_DIR / "stumbles"
+STUMBLE_DIR.mkdir(parents=True, exist_ok=True)
 
 logger = logging.getLogger("pipeline")
 
@@ -101,6 +103,42 @@ class ZoneManager:
                 print(f"[WARN] [ZoneManager] Could not load zones from {self.path} (cam_id={self.cam_id!r}): {e}")
 
         self.reload_zones(loaded or [])
+
+    def _fetch_db_zones(self) -> Optional[List[Dict[str, Any]]]:
+        """Return the camera's zones from MongoDB, [] if the camera has none,
+        or None if the DB / camera is unavailable (→ keep current zones)."""
+        if self.db is None:
+            return None
+        try:
+            database = self.db._get_db() if hasattr(self.db, "_get_db") else self.db
+            cam = database["cctv_cameras"].find_one(
+                {"$or": [{"code": self.cam_id}, {"id": self.cam_id},
+                         {"name": self.cam_id}, {"position_note": self.cam_id}]},
+                {"zones": 1},
+            )
+        except Exception as e:
+            logger.debug(f"[ZoneManager] DB refresh failed for {self.cam_id}: {e}")
+            return None
+        if not cam:
+            return None
+        zones = cam.get("zones")
+        return zones if isinstance(zones, list) else []
+
+    def refresh_from_db(self) -> bool:
+        """[PROD] Cross-process hot-reload: poll MongoDB and apply zones if changed.
+
+        The in-memory ZONE_MANAGERS registry only works inside one process, but the
+        model server (which receives POST /zones) and every camera worker are
+        separate processes/containers — so zone edits never reached the pipeline
+        until restart. Called periodically from the camera loop.
+        Returns True if zones changed.
+        """
+        loaded = self._fetch_db_zones()
+        if loaded is None or loaded == self.zones:
+            return False
+        self.reload_zones(loaded)
+        print(f"[ZoneManager] Zones hot-reloaded from DB for '{self.cam_id}': {len(self.zones)} zone(s)")
+        return True
 
     def reload_zones(self, zones_list: List[Dict[str, Any]]) -> None:
         """Hot-swap active zones in memory safely."""
@@ -246,8 +284,9 @@ class ZoneManager:
                 continue
             allowed = z.get("detectors")
             if allowed and isinstance(allowed, list) and len(allowed) > 0:
-                if detector_type and detector_type not in allowed and "all" not in allowed:
-                    continue
+                if "all" not in allowed:
+                    if detector_type is None or detector_type not in allowed:
+                        continue
             poly = self._compiled_polys[i] if i < len(self._compiled_polys) else None
             if poly is not None:
                 if cv2.pointPolygonTest(poly, (float(cx), float(cy)), False) >= 0:
@@ -414,7 +453,7 @@ class AlertDispatcher:
         self.save_local = os.getenv("SAVE_LOCAL_SNAPSHOTS", "true").lower() in ("true", "1", "yes")
 
         try:
-            cfg = yaml.safe_load(Path("config/thresholds.yaml").read_text())
+            cfg = yaml.safe_load((ROOT / "config/thresholds.yaml").read_text(encoding="utf-8"))
         except Exception:
             cfg = {}
         if "save_local_snapshots" in cfg:
@@ -428,11 +467,20 @@ class AlertDispatcher:
         self._reset_mtime = None
         self._reset_thread = None
 
-        logging.basicConfig(
-            filename=str(LOG_DIR/"alerts.log"),
-            level=logging.WARNING,
-            format="%(asctime)s | %(message)s")
         self._log = logging.getLogger("alert")
+        self._log.setLevel(logging.WARNING)
+        if not self._log.handlers:
+            try:
+                handler = RotatingFileHandler(
+                    str(LOG_DIR / "alerts.log"),
+                    maxBytes=10 * 1024 * 1024,
+                    backupCount=5,
+                    encoding="utf-8",
+                )
+                handler.setFormatter(logging.Formatter("%(asctime)s | %(message)s"))
+                self._log.addHandler(handler)
+            except Exception:
+                pass
 
         try:
             self._reset_thread = threading.Thread(target=self._reset_watcher, daemon=True)

@@ -1,9 +1,11 @@
-import ssl, urllib.request, cv2
+import os, ssl, urllib.request, cv2
 from pathlib import Path
 import numpy as np
 import mediapipe as mp
 from mediapipe.tasks import python as mp_python
 from mediapipe.tasks.python import vision as mp_vision
+
+ROOT = Path(__file__).resolve().parent.parent
 
 
 class HandSOSDetector:
@@ -64,19 +66,34 @@ class HandSOSDetector:
             print(f"[WARN] HandSOSDetector disabled: {e}")
 
     def _download_hand_model(self):
-        path = Path("models/hand_landmarker.task")
-        path.parent.mkdir(exist_ok=True)
+        path = ROOT / "models" / "hand_landmarker.task"
+        path.parent.mkdir(parents=True, exist_ok=True)
         if not path.exists():
             print("Downloading hand landmark model (~8MB)...")
             url = ("https://storage.googleapis.com/mediapipe-models/"
                    "hand_landmarker/hand_landmarker/float16/1/"
                    "hand_landmarker.task")
-            ctx = ssl.create_default_context()
-            ctx.check_hostname = False
-            ctx.verify_mode = ssl.CERT_NONE
-            with urllib.request.urlopen(url, context=ctx) as r, open(str(path),"wb") as f:
-                f.write(r.read())
-            print("[OK] Model downloaded")
+            # [SECURITY] Enforce proper TLS certificate & hostname verification
+            try:
+                import certifi
+                ctx = ssl.create_default_context(cafile=certifi.where())
+            except ImportError:
+                ctx = ssl.create_default_context()
+            tmp_path = path.with_name(f".hand_landmarker.{os.getpid()}.tmp")
+            try:
+                with urllib.request.urlopen(url, context=ctx, timeout=30) as r, open(tmp_path, "wb") as f:
+                    data = r.read()
+                    if len(data) < 100_000:
+                        raise RuntimeError(f"Downloaded hand model looks truncated ({len(data)} bytes)")
+                    f.write(data)
+                os.replace(tmp_path, path)
+                print("[OK] Model downloaded")
+            finally:
+                if tmp_path.exists():
+                    try:
+                        tmp_path.unlink()
+                    except OSError:
+                        pass
         return str(path)
 
     def _palm_open(self, lm):

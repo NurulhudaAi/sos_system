@@ -14,15 +14,19 @@ ARG TORCH_INDEX_URL=https://download.pytorch.org/whl/cpu
 
 WORKDIR /app
 
-# Install system dependencies (OpenCV headless dependencies, FFmpeg, build tools for lap)
+# Install system dependencies (OpenCV headless dependencies, FFmpeg, headless VLC, build tools for lap)
 RUN apt-get update && apt-get install -y --no-install-recommends \
     build-essential \
     python3-dev \
     ffmpeg \
+    vlc-bin \
+    vlc-plugin-base \
     libgl1 \
     libglib2.0-0 \
     libsm6 \
     libxext6 \
+    fonts-noto-core \
+    fonts-noto-extra \
     curl \
     && rm -rf /var/lib/apt/lists/*
 
@@ -40,7 +44,7 @@ RUN pip install --no-cache-dir -r requirements.txt
 COPY . .
 
 # Ensure runtime directories exist
-RUN mkdir -p logs/snapshots alerts
+RUN mkdir -p logs/snapshots logs/heartbeat alerts
 
 # Expose Model Server (FastAPI) and Default Streaming port
 EXPOSE 8000 8081

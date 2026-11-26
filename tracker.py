@@ -150,6 +150,7 @@ class HungarianTracker:
             if j not in matched_dets:
                 tid = self.next_id
                 self.next_id += 1
+                matched_tracks.add(tid)
                 dets[j]["track_id"] = tid
                 c = self._box_center(dets[j]["bbox"])
                 self.tracks[tid] = {
