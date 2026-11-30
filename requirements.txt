@@ -1,18 +1,24 @@
-opencv-python-headless>=4.8.0
-ultralytics>=8.0.0
-mediapipe>=0.10.0
-pyyaml>=6.0
-requests>=2.31.0
-numpy>=1.24.0
-scipy>=1.10.0
-Pillow>=10.0.0
-torch>=2.0.0
-torchvision>=0.15.0
-lap>=0.5.12
-fastapi>=0.95.0
-python-multipart>=0.0.9
-uvicorn>=0.22.0
-pymongo>=4.5.0
-python-dotenv>=1.0.0
-dnspython>=2.4.0
-cryptography>=41.0.0
+# Exact pins = the versions verified in the production image (python:3.11-slim).
+# Unpinned ">=" ranges let a rebuild silently pull in breaking or compromised
+# releases (e.g. ultralytics 8.3.41/8.3.42). Upgrade deliberately: bump a pin,
+# rebuild, run the unit tests and the eval benchmark.
+# torch / torchvision are installed separately in the Dockerfile from the
+# CPU/CUDA wheel index; keep TORCH_VERSION / TORCHVISION_VERSION there in sync.
+opencv-python-headless==5.1.0.95
+ultralytics==8.4.222
+mediapipe==1.2.3
+pyyaml==6.0.4
+requests==2.34.2
+numpy==2.4.6
+scipy==1.17.1
+Pillow==13.0.0
+torch==2.15.0
+torchvision==0.29.2
+lap==0.5.14
+fastapi==0.165.0
+python-multipart==0.0.34
+uvicorn==0.55.0
+pymongo==4.20.2
+python-dotenv==1.2.4
+dnspython==2.9.2
+cryptography==50.0.2
