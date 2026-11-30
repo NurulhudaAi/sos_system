@@ -76,7 +76,8 @@ from detectors.fall_detector            import FallDetector
 from detectors.hand_sos_detector        import HandSOSDetector
 from detectors.hands_over_head_detector import HandsOverHeadDetector
 from detectors.object_guardian          import ObjectGuardian
-from pipeline                    import CooldownEngine, ZoneManager, AlertDispatcher, FallSceneVerifier
+from pipeline                    import (CooldownEngine, ZoneManager, AlertDispatcher, FallSceneVerifier,
+                                         can_relink_lost_fall, is_recovered_posture, RECOVERY_MIN_SECONDS)
 from help_request_dispatcher     import HelpRequestDispatcher
 from utils                       import (preprocess, Visualizer, add_sos_badge,
                                          create_bbox_snapshot_base64, save_annotated_snapshot,
@@ -348,6 +349,8 @@ def main(src:str, port:int=8081, location:str="", cam_id:str="", use_vlc:bool=Fa
     active_fall_alerts = {}
     lost_fall_alerts: list[dict] = []
     fall_stand_count = {}
+    fall_recover_since: dict[int, float] = {}  # tid -> frame time upright recovery began
+    track_first_seen: dict[int, float] = {}    # tid -> frame time the track first appeared
     FALL_DEBUG_CSV = os.getenv("FALL_DEBUG_CSV", "").lower() in ("1", "true", "yes")
     last_stats_ts = time.time(); frames_done = 0
     last_retention_ts = time.time()
@@ -512,7 +515,8 @@ def main(src:str, port:int=8081, location:str="", cam_id:str="", use_vlc:bool=Fa
                 boxes=None; kpts=None; posture_by_idx=[]
 
             zones.update_auto_furniture(
-                odets, w, h, person_bboxes=[d["bbox"] for d in assigned] if assigned else None
+                odets, w, h, person_bboxes=[d["bbox"] for d in assigned] if assigned else None,
+                now=frame_ts,
             )
 
             # ── Object Guardian (Gated by DB signal_config) ──────────────
@@ -591,6 +595,8 @@ def main(src:str, port:int=8081, location:str="", cam_id:str="", use_vlc:bool=Fa
                         print(f"  [WARN] tid={tid} lost while fallen at t={frame_ts:.1f}s — holding in re-link buffer (uuid={af['uuid'][:8]})")
                 fall_first_down_ts.pop(tid, None)
                 fall_stand_count.pop(tid, None)
+                fall_recover_since.pop(tid, None)
+                track_first_seen.pop(tid, None)
                 for d in [hand_states, hand_side_states, hand_side_miss, hand_side_step_time,
                           hand_side_consec3, track_pos_hist, hand_miss, hand_ev, fall_ev, hand_bc, hand_bf,
                           hand_bt, fall_bc, fall_bf, fall_bt, hand_first_seen, hand_consec3,
@@ -613,6 +619,7 @@ def main(src:str, port:int=8081, location:str="", cam_id:str="", use_vlc:bool=Fa
                     bbox=boxes.xyxy[i].cpu().numpy().tolist()
                     conf=float(boxes.conf[i].cpu())
                     tid=int(boxes.id[i].cpu()) if boxes.id else i
+                    track_first_seen.setdefault(tid, frame_ts)
                     if i>=len(kpts.data): continue
                     kp=kpts.data[i].cpu().numpy()
                     x1,y1,x2,y2=bbox
@@ -674,7 +681,9 @@ def main(src:str, port:int=8081, location:str="", cam_id:str="", use_vlc:bool=Fa
                     if tid not in active_fall_alerts and lost_fall_alerts:
                         for idx_laf, laf in enumerate(lost_fall_alerts):
                             dist_laf = ((cx - laf.get("last_cx", -1.0))**2 + (cy - laf.get("last_cy", -1.0))**2) ** 0.5
-                            if dist_laf <= 0.18:
+                            # Only a NEW track that is lying down may take over the incident
+                            # (never a bystander/helper who was already in the scene).
+                            if can_relink_lost_fall(laf, cx, cy, track_first_seen.get(tid), fr):
                                 active_fall_alerts[tid] = laf
                                 fall_ev[tid] = True
                                 _fall_last_event_ts[tid] = now_t
@@ -690,10 +699,13 @@ def main(src:str, port:int=8081, location:str="", cam_id:str="", use_vlc:bool=Fa
                         af["last_cy"] = cy
                         af["last_seen_ts"] = now_t
                         af["last_frame"] = clean_frame.copy()
-                        is_standing_now = (not fr.get("is_down") and not fr.get("is_fallen") and (float(fr.get("spine_angle", 0) or 0) >= 50.0 or fr.get("is_sitting") or fr.get("is_crouching")))
+                        # Sitting up or crouching is not recovery: require an upright
+                        # torso held continuously for RECOVERY_MIN_SECONDS.
+                        is_standing_now = is_recovered_posture(fr)
                         if is_standing_now:
                             fall_stand_count[tid] = fall_stand_count.get(tid, 0) + 1
-                            if fall_stand_count[tid] >= 3 and not af.get("recovered"):
+                            rec_start = fall_recover_since.setdefault(tid, now_t)
+                            if (now_t - rec_start) >= RECOVERY_MIN_SECONDS and fall_stand_count[tid] >= 3 and not af.get("recovered"):
                                 af["recovered"] = True
                                 print(f"  [RECOVERY] tid={tid} stood up & recovered at {now_t:.1f}s!")
                                 rec_b64, rec_file = save_annotated_snapshot(
@@ -728,6 +740,7 @@ def main(src:str, port:int=8081, location:str="", cam_id:str="", use_vlc:bool=Fa
                                         print(f"[DB] resolve_incident error: {e}")
                         else:
                             fall_stand_count[tid] = 0
+                            fall_recover_since.pop(tid, None)
 
                     both_overhead = _are_both_arms_over_head(kp)
                     is_lying = (
@@ -1078,7 +1091,13 @@ def main(src:str, port:int=8081, location:str="", cam_id:str="", use_vlc:bool=Fa
                                 prev_ts is not None
                                 and (now_t - prev_ts) < dedup_window
                             )
-                            if is_flap or fall_ev.get(tid):
+                            open_incident = active_fall_alerts.get(tid)
+                            if open_incident and not open_incident.get("recovered"):
+                                # Same person, incident still open: one flickering frame of
+                                # "not fallen" must not open a second incident (and orphan
+                                # the first). A new incident needs a confirmed recovery.
+                                fall_ev[tid] = True
+                            elif is_flap or fall_ev.get(tid):
                                 fall_ev[tid] = True
                             elif spatial_dedup.should_suppress("fall", cx, cy, now_t, cooldown_sec=dedup_window, track_id=tid, visible_tids=visible_tids):
                                 logger.debug(
