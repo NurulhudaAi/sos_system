@@ -1,3 +1,24 @@
+# High & Medium Risk Fixes — 2026-11-30
+
+Follow-up to the production blockers below (same PR #16).
+
+| Severity | File(s) | Change |
+|---|---|---|
+| **High** | `pipeline.py`, `main.py` | Lost fall incidents are re-linked only to a track that appeared after the victim was last seen **and** is lying down. A helper kneeling over the victim used to inherit the incident. |
+| **High** | `pipeline.py`, `main.py` | Auto-recovery needs an upright torso (≥ 60°) held for 2 s; sitting or crouching no longer resolves an incident as Recovered. |
+| **High** | `pipeline.py`, `main.py`, `eval/benchmark_accuracy.py` | Auto-detected furniture needs 3 detections, expires after 5 min unseen (kept while a person covers it), follows frame time, and only bench / couch / bed mark someone as resting. A person lying in a chair or table box is on the floor. |
+| **High** | `security.py`, `model_server.py`, `.env.example` | Snapshots are protected by default in production (`PROTECT_SNAPSHOTS` unset = on). Optional `SNAPSHOT_URL_TTL_SECONDS` (signed `exp`) and `SNAPSHOT_SIGNING_KEY`. Startup warning when production runs unprotected. |
+| **Medium** | `main.py` | A one-frame "not fallen" flicker no longer opens a second incident while the track's first incident is still open. |
+| **Medium** | `detectors/hands_over_head_detector.py`, `main.py` | Pose SOS cooldown starts only when an alert is actually sent (`mark_triggered()`); a dropped trigger no longer silences the gesture for 30 s. |
+| **Medium** | `help_request_dispatcher.py`, `.env.example` | Webhook queue bounded (`HELP_WEBHOOK_MAX_PENDING`, 200; overflow logged as `DROPPED`), 4 sender threads, no retries on permanent 4xx, optional HMAC body signature (`HELP_WEBHOOK_SECRET` → `X-SOS-Timestamp` / `X-SOS-Signature`). |
+| **Medium** | `requirements.txt`, `Dockerfile`, `docker-compose.yml`, `README.md` | Dependencies pinned to the versions verified in the production image (pip-audit: no known vulnerabilities). Containers run as UID 1000 (`APP_UID` / `APP_GID` build args), compilers removed after install, log rotation and `init`, port binds configurable (`MODEL_SERVER_BIND`, `PIPELINE_BIND`; pipeline defaults to loopback). Verified: image builds, runs as `app`, model server healthy with read-only `models/`. |
+| **Medium** | `.github/workflows/ci.yml` | CI now runs the unit tests, `pip-audit`, and gitleaks on PR commits. |
+| **Tests** | `tests/test_high_risk_fixes.py`, `tests/test_medium_risk_fixes.py` | +22 tests (117 total). Accuracy benchmark unchanged after each batch (`eval/accuracy_audit_high_risk_fixes`, `eval/accuracy_audit_medium_risk_fixes`). |
+
+> ⚠️ Linux hosts: bind-mounted `logs/ alerts/ models/` must be writable by UID 1000 (`sudo chown -R 1000:1000 logs alerts models`) or build with `--build-arg APP_UID=$(id -u)`.
+
+---
+
 # Production Blockers: Missed Alerts & Database Outages — 2026-11-30
 
 | Severity | File(s) | Change |
