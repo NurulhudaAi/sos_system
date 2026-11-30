@@ -12,9 +12,9 @@ def preprocess(frame, w, h):
     return frame
 
 # ── Font paths ────────────────────────────────────────────────────────────────
-# BUG FIX: NotoSansThai ไม่มี Latin glyph → ใช้สอง font แยกกัน
-# - NotoSans     → Latin / ASCII / ตัวเลข / สัญลักษณ์
-# - NotoSansThai → ภาษาไทย (U+0E00–U+0E7F)
+# BUG FIX: NotoSansThai has no Latin glyphs → use two separate fonts
+# - NotoSans     → Latin / ASCII / digits / symbols
+# - NotoSansThai → Thai script (U+0E00–U+0E7F)
 
 _LATIN_FONT_CANDIDATES = [
     "/usr/share/fonts/truetype/noto/NotoSans-Regular.ttf",
@@ -45,7 +45,7 @@ _thai_font_path  = _first_existing(_THAI_FONT_CANDIDATES)
 _font_cache: dict = {}
 
 def _get_fonts(size: int):
-    """คืน (font_latin, font_thai) — cache ตาม size"""
+    """Return (font_latin, font_thai), cached by size."""
     if size not in _font_cache:
         fl = (ImageFont.truetype(_latin_font_path, size)
               if _latin_font_path else ImageFont.load_default())
@@ -60,7 +60,7 @@ def _is_thai(ch: str) -> bool:
 
 
 def _split_segments(text: str):
-    """แบ่ง text เป็น list ของ (is_thai, segment_str)"""
+    """Split text into a list of (is_thai, segment_str)."""
     if not text:
         return []
     segs, cur, cur_thai = [], [], _is_thai(text[0])
@@ -76,7 +76,7 @@ def _split_segments(text: str):
 
 
 def _measure_mixed(text: str, size: int) -> tuple[int, int]:
-    """วัดขนาด (width, height) ของ mixed Thai/Latin text"""
+    """Measure (width, height) of mixed Thai/Latin text."""
     font_l, font_t = _get_fonts(size)
     tmp  = Image.new("RGB", (1, 1))
     draw = ImageDraw.Draw(tmp)
@@ -91,7 +91,7 @@ def _measure_mixed(text: str, size: int) -> tuple[int, int]:
 
 def _draw_mixed(draw: ImageDraw.ImageDraw, pos: tuple, text: str,
                 size: int = 32, fill: tuple = (255, 255, 255)):
-    """วาด mixed Thai/Latin text โดย render แต่ละ segment ด้วย font ที่ถูกต้อง"""
+    """Draw mixed Thai/Latin text, rendering each segment with the correct font."""
     font_l, font_t = _get_fonts(size)
     x, y = pos
     for is_thai, seg in _split_segments(text):
@@ -103,12 +103,12 @@ def _draw_mixed(draw: ImageDraw.ImageDraw, pos: tuple, text: str,
 
 def add_sos_badge(frame, event_type: str, location: str = "", time_str: str = ""):
     """
-    เพิ่ม SOS event badge บนรูป (full-width, red background, Thai+English supported)
+    Add an SOS event badge to the image (full-width, red background, Thai+English supported)
 
     Args:
         frame:      OpenCV image (BGR)
         event_type: "fall_warning" | "fall" | "hand_sos"
-        location:   Location name (รองรับภาษาไทย)
+        location:   Location name (Thai script supported)
         time_str:   Time string
 
     Returns:

@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """
-database.py — MongoDB backend สำหรับ SOS System (PRD Schema)
-เชื่อมกับ Atlas cluster: iam database → cctv_incidents collection
+database.py — MongoDB backend for the SOS System (PRD schema)
+Connects to the Atlas cluster: iam database → cctv_incidents collection
 
-Schema ตรงกับ PRD Section 10.1 — Incident Collection:
+Schema matches PRD Section 10.1 — Incident Collection:
   detectionType, zone, state, severity, confidence,
   duplicateCount, escalationLevel, escalationHistory,
   reviewedBy, resolvedBy, metadata, etc.
@@ -39,21 +39,21 @@ from pymongo.errors import DuplicateKeyError, ServerSelectionTimeoutError
 
 logger = logging.getLogger("database")
 
-# ─── Config จาก .env ──────────────────────────────────────────────────────────
+# ─── Config from .env ─────────────────────────────────────────────────────────
 MONGODB_URI            = os.getenv("MONGODB_URI", "mongodb://localhost:27017")
 MONGODB_DB_NAME        = os.getenv("MONGODB_DB_NAME", "iam")
 INCIDENTS_COLLECTION   = os.getenv("MONGODB_INCIDENTS_COLLECTION", "Incidents")
 SNAPSHOT_SERVER_URL    = os.getenv("SNAPSHOT_SERVER_URL", "http://127.0.0.1:8000")
 SOURCE_EVENTS_COLLECTION = os.getenv("MONGODB_SOURCE_EVENTS_COLLECTION", "source_events")
 
-# ─── Thread-local connection pool (1 client ต่อ thread) ──────────────────────
+# ─── Thread-local connection pool (one client per thread) ────────────────────
 _local = threading.local()
 _indexes_lock = threading.Lock()
 _indexes_ensured = False
 
 
 def path_to_snapshot_url(file_path: Optional[str]) -> Optional[str]:
-    """แปลง local file path เป็น HTTP URL สำหรับ snapshot serve (แนบ HMAC ?sig= ถ้าตั้ง AI_SERVICE_KEY)"""
+    """Convert a local file path to an HTTP snapshot URL (appends an HMAC ?sig= when AI_SERVICE_KEY is set)."""
     if not file_path:
         return None
     p = Path(file_path)
@@ -78,7 +78,7 @@ def _should_use_tls(uri: str) -> bool:
 
 
 def _get_client() -> MongoClient:
-    """คืน MongoClient แบบ thread-local — สร้างครั้งเดียวต่อ thread"""
+    """Return a thread-local MongoClient, created once per thread."""
     uri = os.getenv("MONGODB_URI", MONGODB_URI)
     if not hasattr(_local, "client") or _local.client is None or getattr(_local, "uri", None) != uri:
         app_env = os.getenv("APP_ENV", "development").strip().lower()
@@ -106,7 +106,7 @@ def _get_client() -> MongoClient:
 
 
 def _get_db(ensure_indexes: bool = False):
-    """คืน database instance (สร้าง index แบบ lazy ครั้งแรกที่มีการเขียนข้อมูล)"""
+    """Return the database instance (indexes are created lazily on the first write)."""
     global _indexes_ensured
     db_name = os.getenv("MONGODB_DB_NAME", MONGODB_DB_NAME)
     db = _get_client()[db_name]
@@ -123,7 +123,7 @@ def _utcnow():
 
 
 def _bson_safe(value):
-    """แปลง numpy / dict / list ให้ MongoDB รับได้"""
+    """Convert numpy / dict / list values into types MongoDB accepts."""
     try:
         import numpy as np
         if isinstance(value, np.integer): return int(value)
@@ -139,7 +139,7 @@ def _bson_safe(value):
 # ─── Index setup ──────────────────────────────────────────────────────────────
 
 def _create_indexes(db):
-    """สร้าง index ที่จำเป็น — เรียกครั้งเดียวตอน startup"""
+    """Create required indexes — called once at startup."""
     try:
         col = db[INCIDENTS_COLLECTION]
 
@@ -151,9 +151,9 @@ def _create_indexes(db):
         col.create_index([("createdAt", -1)])
         col.create_index([("escalationLevel", 1)])
         try:
-            col.create_index([("createdAt", 1)], expireAfterSeconds=2592000)  # TTL 30 วัน
+            col.create_index([("createdAt", 1)], expireAfterSeconds=2592000)  # TTL 30 days
         except Exception:
-            pass  # index อาจมีอยู่แล้ว
+            pass  # index may already exist
 
         # Other collections
         db.object_events.create_index([("created_at", -1)])
@@ -179,9 +179,9 @@ def insert_incident(
     metadata:       Optional[Dict] = None,
 ) -> str:
     """
-    บันทึก incident ใน PRD schema → incidents collection
+    Save an incident in the PRD schema → incidents collection
 
-    Document structure ตรงกับ PRD Section 10.1:
+    Document structure matches PRD Section 10.1:
     {
         "event_uuid":         "uuid-v4",
         "detectionType":      "Fall | Inactivity | Gesture | ObjectMissing",
@@ -330,7 +330,7 @@ def insert_object_event(
     meta:                Optional[Dict]  = None,
     alert_raised:        bool            = False,
 ) -> str:
-    """บันทึก Object Guardian event → object_events. คืนค่า inserted_id"""
+    """Save an Object Guardian event → object_events. Returns inserted_id."""
     db  = _get_db(ensure_indexes=True)
     now = _utcnow()
     safe_meta = dict(meta or {})
@@ -372,7 +372,7 @@ def insert_help_request(
     response_time_ms: Optional[float]= None,
     error:            Optional[str]  = None,
 ) -> bool:
-    """บันทึกสถานะการส่ง webhook → help_requests"""
+    """Record webhook delivery status → help_requests."""
     db = _get_db()
     try:
         db.help_requests.insert_one({
@@ -402,7 +402,7 @@ def insert_source_status(
     port: Optional[int] = None,
     error: Optional[str] = None,
 ) -> bool:
-    """บันทึกสถานะการเชื่อมต่อ source ลง collection แยก เพื่อไม่ปะปนกับ incident FRD"""
+    """Record source connection status in a separate collection so it does not mix with FRD incidents."""
     try:
         db = _get_db()
         safe_id = mask_url(source_id)
@@ -429,7 +429,7 @@ def insert_source_status(
 # ─── Read helpers ─────────────────────────────────────────────────────────────
 
 def get_event_by_uuid(event_uuid: str) -> Optional[Dict]:
-    """ดึง incident จาก UUID"""
+    """Fetch an incident by UUID."""
     db = _get_db()
     try:
         doc = db[INCIDENTS_COLLECTION].find_one({"event_uuid": event_uuid})
@@ -614,7 +614,7 @@ def update_incident_notes(event_uuid: str, notes: str, extra_meta: Optional[Dict
 
 
 def recent_events(limit: int = 50, unacked_only: bool = False, hours: int = 24) -> List[Dict]:
-    """ดึง incidents ล่าสุด — สำหรับ Dashboard"""
+    """Fetch the latest incidents — used by the dashboard."""
     db = _get_db()
     try:
         query: Dict[str, Any] = {"createdAt": {"$gte": _utcnow() - timedelta(hours=hours)}}
@@ -635,7 +635,7 @@ def recent_events(limit: int = 50, unacked_only: bool = False, hours: int = 24) 
 
 
 def events_summary() -> Dict:
-    """สรุปจำนวน incidents แต่ละประเภท — สำหรับ Dashboard KPI"""
+    """Count incidents by type — used for dashboard KPIs."""
     db = _get_db()
     try:
         pipeline = [

@@ -2,11 +2,11 @@
 """
 eval/inference_only.py — Inference-Only Detection (No Labels Required)
 
-รันโมเดล fall + hand_sos บนวิดีโอโดยไม่ต้องมี label
+Runs the fall + hand_sos models on videos without needing labels.
 Output:
-  - ตาราง predictions ทั้งหมด (console + CSV)
-  - Debug video พร้อม skeleton/bbox/hand overlay
-  - (Optional) สร้างไฟล์ label จากผล predictions
+  - Table of all predictions (console + CSV)
+  - Debug video with skeleton / bbox / hand overlay
+  - (Optional) generate label files from the predictions
 
 Usage:
     python3 model_server.py &
@@ -17,7 +17,7 @@ Usage:
         --glob "rtsp[0-9]*" \
         --save-debug-video
 
-    # สร้าง label จาก predictions:
+    # Generate labels from predictions:
     python3 eval/inference_only.py \
         --videos-dir /path/to/videos \
         --glob "rtsp[0-9]*" \

@@ -2,10 +2,10 @@
 """
 eval/eval_harness_full.py — Full Detection Eval with Debug Visualization
 
-ทดสอบ fall + hand_sos detection พร้อม debug video output ที่วาด:
-  - 🟩 Bounding box (สีเปลี่ยนตาม state)
-  - 🦴 Skeleton จาก keypoints 17 จุด
-  - 🖐 Hand landmarks 21 จุด + state text
+Tests fall + hand_sos detection with a debug video output that draws:
+  - Bounding box (colour changes with state)
+  - Skeleton from the 17 keypoints
+  - 21 hand landmarks + state text
   - 📐 Spine angle + bbox ratio overlay
   - 📊 HUD panel (FPS, track count, hand/fall state)
 
@@ -18,7 +18,7 @@ Usage:
         --out-dir eval/report_debug \\
         --save-debug-video
 
-    # ทดสอบเฉพาะไฟล์ RTSP:
+    # Test RTSP files only:
     python3 eval/eval_harness_full.py --filter rtsp_hand
 """
 import argparse
@@ -441,7 +441,7 @@ def evaluate_video(video_path: Path, label: dict, detector_url: str,
                 pose_r = {}
 
             # ── Hand SOS Detection (per-person crop strategy) ──
-            # [RTSP FIX] ใช้ process_crop() + check_sos_step() ที่ตรงกับ main.py
+            # [RTSP FIX] use process_crop() + check_sos_step(), matching main.py
             prev_hs = hand_states.get(tid, 0)
             hs = prev_hs
             hdet = False

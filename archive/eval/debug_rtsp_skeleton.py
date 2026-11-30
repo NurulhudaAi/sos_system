@@ -2,31 +2,31 @@
 """
 eval/debug_rtsp_skeleton.py — Skeleton Debug Tool for RTSP/Video
 
-แสดง/บันทึก debug overlay:
+Shows / records a debug overlay:
   - COCO-17 skeleton (body keypoints)
   - MediaPipe 21-point hand landmarks
   - Hand SOS state machine status (0→1→2→3)
   - Raw landmark values (distances, ratios, tier checks)
-  - Per-frame CSV log สำหรับ post-analysis
+    - Per-frame CSV log for post-analysis
 
-รองรับทั้ง RTSP stream จริง และไฟล์วิดีโอ
+Works with both live RTSP streams and video files.
 
 Usage:
-    # จากวิดีโอไฟล์:
+    # From a video file:
     python3 model_server.py &
     python3 eval/debug_rtsp_skeleton.py \\
         --source eval/videos/rtsp_hand3.mp4 \\
         --detector-url http://127.0.0.1:8000 \\
         --out-dir eval/debug_skeleton_out
 
-    # จาก RTSP stream:
+    # From an RTSP stream:
     python3 eval/debug_rtsp_skeleton.py \\
         --source "$RTSP_URL" \\
         --detector-url http://127.0.0.1:8000 \\
         --out-dir eval/debug_skeleton_out \\
         --max-seconds 60
 
-    # เฉพาะ log (ไม่ต้องการวิดีโอ):
+    # Log only (no video output):
     python3 eval/debug_rtsp_skeleton.py \\
         --source eval/videos/rtsp_hand1.mp4 \\
         --no-video

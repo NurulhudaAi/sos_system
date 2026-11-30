@@ -10,24 +10,24 @@ ROOT = Path(__file__).resolve().parent.parent
 
 class HandSOSDetector:
     """
-    Silent SOS 3 ขั้น (ปรับแก้ B2 + RTSP fix):
-      0 → ไม่มีมือ / reset
-      1 → เปิดฝ่ามือ
-      2 → พับนิ้วหัวแม่มือเข้าใน
-      3 → ปิดนิ้ว 4 นิ้วทับ (SOS สมบูรณ์)
+    3-step Silent SOS (revised for B2 + RTSP fix):
+      0 → no hand / reset
+      1 → open palm
+      2 → thumb tucked into the palm
+      3 → four fingers folded over the thumb (SOS complete)
 
-    [B2] _state เดิมเป็น single global int — ทำให้ 2 คนในเฟรมเดียวกัน
-    state machine รบกวนกัน. ตอนนี้ _state ถูกลบออก; state จัดการ
-    per-track ใน main.py ผ่าน hand_states[tid] dict แทน.
-    HandSOSDetector ทำหน้าที่แค่: process_frame() + expose _results
+    [B2] _state used to be a single global int — two people in the same frame
+    would interfere with each other's state machine. _state has been removed; state is
+    now tracked per track in main.py via the hand_states[tid] dict.
+    HandSOSDetector is only responsible for process_frame() + exposing _results.
     + helper methods (_palm_open, _thumb_in, _fingers_closed)
     + check_sos_step() (state machine helper for callers).
 
-    [RTSP FIX] ปรับปรุงสำหรับภาพจากกล้อง RTSP ระยะไกล:
-    - _fingers_closed() มี 3-tier fallback (distance → y-based → curvature)
-    - _thumb_and_fingers_closed() combined check สำหรับท่ากำมือ
-    - check_sos_step() รวม state machine logic + allow_fast_sos
-    - process_crop() สำหรับ per-person crop strategy
+    [RTSP FIX] Improvements for long-range RTSP camera footage:
+    - _fingers_closed() has a 3-tier fallback (distance → y-based → curvature)
+    - _thumb_and_fingers_closed(): combined check for the closed-fist pose
+    - check_sos_step(): consolidated state machine logic + allow_fast_sos
+    - process_crop(): per-person crop strategy
     """
     def __init__(self, cfg):
         self._results = None
@@ -36,9 +36,9 @@ class HandSOSDetector:
         self._fingers_closed_ratio = cfg.get("fingers_closed_ratio", 1.40)  # [RTSP FIX] was 1.25
         self._fingers_closed_min = cfg.get("fingers_closed_min_count", 2)   # [RTSP FIX] was 3
         self._allow_fast_sos = cfg.get("allow_fast_sos", False)  # [RTSP FIX] state 1→3 combined
-        # [FIX-FP] strict ratio สำหรับ fast_sos path เท่านั้น (เข้มกว่า ratio ทั่วไป)
+        # [FIX-FP] strict ratio used only by the fast_sos path (stricter than the general ratio)
         self._fingers_closed_strict_ratio = cfg.get("fingers_closed_strict_ratio", 1.20)
-        # [FIX-FP] minimum hand span ก่อนอนุญาต fast_sos (กัน noise keypoint)
+        # [FIX-FP] minimum hand span before fast_sos is allowed (guards against keypoint noise)
         self._fast_sos_min_hand_span = cfg.get("fast_sos_min_hand_span", 0.04)
         # [PRODUCTION FINE-TUNING]
         self._elevation_gate_enabled = cfg.get("elevation_gate_enabled", True)
@@ -97,7 +97,7 @@ class HandSOSDetector:
         return str(path)
 
     def _palm_open(self, lm):
-        """Check if palm is truly open (แบมือ).
+        """Check if the palm is truly open.
 
         Criteria:
         1. Cannot have closed fingers (self._fingers_closed must be False).
@@ -140,8 +140,8 @@ class HandSOSDetector:
         return extended_count >= 3
 
     def _thumb_in(self, lm):
-        """ระยะห่างจาก thumb tip ถึง palm center เทียบกับ hand span — ทนการหมุนมือ
-        เพิ่ม fallback สำหรับมุมมองด้านข้าง: ถ้า thumb tip ใกล้ index MCP หรือ middle MCP
+        """Distance from thumb tip to palm center relative to hand span — robust to hand rotation.
+        Adds a side-view fallback: if the thumb tip is close to the index MCP or middle MCP
         """
         px = (lm[5].x + lm[17].x) / 2
         py = (lm[5].y + lm[17].y) / 2
@@ -166,13 +166,13 @@ class HandSOSDetector:
         return False
 
     def _fingers_closed(self, lm):
-        """[RTSP FIX] 3-tier check สำหรับนิ้วปิด — ทนภาพ RTSP ระยะไกล
+        """[RTSP FIX] 3-tier closed-finger check — robust to long-range RTSP footage.
 
         Tier 1 (distance-based): fingertip→wrist < MCP→wrist × ratio
-        Tier 2 (y-based fallback): fingertip.y > PIP.y (นิ้วงอลง)
-        Tier 3 (curl-based fallback): fingertip ใกล้ MCP มากกว่า PIP (นิ้วม้วนเข้า)
+        Tier 2 (y-based fallback): fingertip.y > PIP.y (finger bent down)
+        Tier 3 (curl-based fallback): fingertip closer to MCP than to PIP (finger curled in)
 
-        ต้องผ่าน ≥ min_count (default 2) ใน 4 นิ้ว
+        At least min_count (default 2) of the 4 fingers must pass.
         """
         wrist = lm[0]
         def _d(a, b):
@@ -212,7 +212,7 @@ class HandSOSDetector:
 
     def _fingers_closed_strict(self, lm):
         """[FIX-FP] Strict version: Tier 1 only, ratio 1.20, ≥4 fingers.
-        ใช้สำหรับ fast_sos path (state 1→3) เท่านั้น — เข้มกว่า _fingers_closed()
+        Used only by the fast_sos path (state 1→3) — stricter than _fingers_closed().
         """
         wrist = lm[0]
         def _d(a, b):
@@ -223,11 +223,11 @@ class HandSOSDetector:
             1 for t, m in zip(tips, mcps)
             if _d(lm[t], wrist) < _d(lm[m], wrist) * self._fingers_closed_strict_ratio
         )
-        return closed_count >= 4  # [FIX-FP] ต้องครบ 4/4 นิ้ว
+        return closed_count >= 4  # [FIX-FP] all 4/4 fingers required
 
     def _thumb_and_fingers_closed(self, lm):
         """[FIX-FP] Combined check: thumb tucked + fingers closed (strict, Tier 1 only)
-        + not palm_open — ลดโอกาส fingers_closed กับ palm_open True พร้อมกัน"""
+        + not palm_open — reduces cases where fingers_closed and palm_open are both True."""
         return (
             self._thumb_in(lm)
             and not self._palm_open(lm)
@@ -235,18 +235,18 @@ class HandSOSDetector:
         )
 
     def check_sos_step(self, cur_state, lm):
-        """[RTSP FIX] State machine helper — ใช้แทนการเขียน state transition
-        ซ้ำใน main.py/live_full_rtsp.py
+        """[RTSP FIX] State machine helper — replaces the state transition logic
+        duplicated in main.py / live_full_rtsp.py.
 
         Args:
-            cur_state: สถานะปัจจุบัน (0-3)
-            lm: hand landmarks (21 จุด) หรือ None ถ้าไม่เจอมือ
+            cur_state: current state (0-3)
+            lm: hand landmarks (21 points), or None if no hand was found
 
         Returns:
-            new_state: สถานะใหม่ (0-3)
+            new_state: new state (0-3)
         """
         if lm is None:
-            return cur_state  # ไม่เปลี่ยน state ถ้าไม่เจอมือ (grace จัดการที่ caller)
+            return cur_state  # keep state when no hand is found (the caller handles grace)
 
         # Reject sideways / edge-on / noisy hands (e.g. holding phone edge-on to mouth/ear)
         hand_span = ((lm[5].x - lm[17].x)**2 + (lm[5].y - lm[17].y)**2) ** 0.5
@@ -293,9 +293,9 @@ class HandSOSDetector:
         return cur_state
 
     def get_debug_info(self, lm):
-        """[RTSP FIX] คืนค่า debug สำหรับ skeleton debugging tool
+        """[RTSP FIX] Return debug values for the skeleton debugging tool.
 
-        Returns dict ของค่าทุกตัวที่ใช้ตัดสินใจ — สำหรับ log/overlay
+        Returns a dict of every value used in the decision — for logging / overlays.
         """
         if lm is None:
             return {}
@@ -349,17 +349,17 @@ class HandSOSDetector:
         }
 
     def process_frame(self, frame_rgb) -> dict:
-        """รัน MediaPipe; เก็บ _results ไว้ให้ main.py อ่าน per-track"""
+        """Run MediaPipe and keep _results for main.py to read per track."""
         if not self._enabled:
             self._results = None
             return {"detected": False}
         mp_image = mp.Image(image_format=mp.ImageFormat.SRGB, data=frame_rgb)
         self._results = self._detector.detect(mp_image)
-        # ไม่ update _state ที่นี่อีกต่อไป (B2) — state จัดการ per-track ใน main.py
+        # _state is no longer updated here (B2) — state is managed per track in main.py
         return {"detected": False}
 
     def process_crop(self, frame_bgr, bbox, min_crop_h=256):
-        """[RTSP FIX] Crop person bbox → resize → detect hands — สำหรับภาพ RTSP
+        """[RTSP FIX] Crop person bbox → resize → detect hands — for RTSP footage.
 
         Args:
             frame_bgr: full frame (BGR)

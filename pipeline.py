@@ -535,7 +535,7 @@ class AlertDispatcher:
         reset_check_interval=1.0,
         help_dispatcher=None,
         db=None,
-        snapshot_dir: Optional[str] = None,   # FIX 1: เพิ่ม snapshot_dir
+        snapshot_dir: Optional[str] = None,   # FIX 1: added snapshot_dir
     ):
         self.webhook = webhook
         self.help_dispatcher = help_dispatcher
@@ -712,7 +712,7 @@ class AlertDispatcher:
                 pass
 
         # ── Assess level ONCE ─────────────────────────────────────────────
-        level, level_name, flags = self._assess_alert_level(atype, extra)  # FIX 3: คำนวณครั้งเดียว
+        level, level_name, flags = self._assess_alert_level(atype, extra)  # FIX 3: computed once
 
         # merge flags into extra
         if isinstance(extra, dict):
