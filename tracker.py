@@ -4,7 +4,7 @@ Replaces greedy tracker to eliminate track ID swapping, flapping, and lost ident
 
 from __future__ import annotations
 import math
-from typing import Dict, List, Optional, Tuple, Any
+from typing import Any, Dict, List, Optional, Set, Tuple
 import numpy as np
 from scipy.optimize import linear_sum_assignment
 
@@ -206,11 +206,16 @@ class SpatialAlertDeduplicator:
     2. Tracker momentarily drops and re-acquires a person within a few seconds.
     """
 
+    # When both the earlier alert's track and the new track are visible in the
+    # same frame they are two detections at once, so only a near-identical
+    # position (a duplicate box of one person) counts as a duplicate.
+    DUPLICATE_BOX_FRACTION = 0.35
+
     def __init__(self, radius_norm: float = 0.12, default_cooldown_sec: float = 30.0):
         self.radius_norm = radius_norm
         self.default_cooldown_sec = default_cooldown_sec
-        # Dict of event_type -> list of (cx, cy, timestamp)
-        self._history: Dict[str, List[Tuple[float, float, float]]] = {}
+        # Dict of event_type -> list of (cx, cy, timestamp, track_id)
+        self._history: Dict[str, List[Tuple[float, float, float, Optional[int]]]] = {}
 
     def should_suppress(
         self,
@@ -219,24 +224,45 @@ class SpatialAlertDeduplicator:
         cy: float,
         now_ts: float,
         cooldown_sec: Optional[float] = None,
+        track_id: Optional[int] = None,
+        visible_tids: Optional[Set[int]] = None,
     ) -> bool:
+        """Return True if this alert repeats a recent one for the same person.
+
+        Without `track_id` / `visible_tids` any recent alert within
+        `radius_norm` suppresses (legacy behaviour). With them, a recent alert
+        from a *different* track that is still visible in this frame is a
+        different person, so it only suppresses when the two positions are
+        nearly identical (duplicate detection boxes). This stops one person's
+        fall from silencing a second person who collapses nearby.
+        """
         cd = cooldown_sec if cooldown_sec is not None else self.default_cooldown_sec
         if event_type not in self._history:
             self._history[event_type] = []
 
         # Prune old records
         self._history[event_type] = [
-            (x, y, t) for (x, y, t) in self._history[event_type] if (now_ts - t) < cd
+            rec for rec in self._history[event_type] if (now_ts - rec[2]) < cd
         ]
 
-        # Check proximity to recent alerts of this type
-        for x, y, t in self._history[event_type]:
+        dup_radius = self.radius_norm * self.DUPLICATE_BOX_FRACTION
+        for x, y, _t, prev_tid in self._history[event_type]:
             dist = math.sqrt((cx - x) ** 2 + (cy - y) ** 2)
-            if dist <= self.radius_norm:
-                return True  # Suppress duplicate
+            if dist > self.radius_norm:
+                continue
+            other_person_visible = bool(
+                track_id is not None
+                and prev_tid is not None
+                and prev_tid != track_id
+                and visible_tids is not None
+                and prev_tid in visible_tids
+            )
+            if other_person_visible and dist > dup_radius:
+                continue  # two people side by side, not a duplicate
+            return True  # Suppress duplicate
 
         # Not duplicate -> record this alert
-        self._history[event_type].append((cx, cy, now_ts))
+        self._history[event_type].append((cx, cy, now_ts, track_id))
         return False
 
 

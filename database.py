@@ -77,6 +77,13 @@ def _should_use_tls(uri: str) -> bool:
     return low.startswith("mongodb+srv://") or ("tls=true" in low) or ("ssl=true" in low)
 
 
+def _timeout_ms(name: str, default: int) -> int:
+    try:
+        return max(100, int(os.getenv(name, default)))
+    except (TypeError, ValueError):
+        return default
+
+
 def _get_client() -> MongoClient:
     """Return a thread-local MongoClient, created once per thread."""
     uri = os.getenv("MONGODB_URI", MONGODB_URI)
@@ -85,9 +92,11 @@ def _get_client() -> MongoClient:
         use_tls = _should_use_tls(uri)
         kwargs: Dict[str, Any] = dict(
             retryWrites=True,
-            serverSelectionTimeoutMS=10000,
-            connectTimeoutMS=10000,
-            socketTimeoutMS=10000,
+            # Kept short so a database outage cannot stall a camera loop for long.
+            # Writes go through db_outbox and are retried; reads are optional.
+            serverSelectionTimeoutMS=_timeout_ms("MONGODB_SERVER_SELECTION_TIMEOUT_MS", 3000),
+            connectTimeoutMS=_timeout_ms("MONGODB_CONNECT_TIMEOUT_MS", 3000),
+            socketTimeoutMS=_timeout_ms("MONGODB_SOCKET_TIMEOUT_MS", 10000),
             maxPoolSize=50,
             minPoolSize=0,
         )
@@ -501,6 +510,7 @@ def resolve_incident(
     recovery_image_path: Optional[str] = None,
     extra_meta: Optional[Dict] = None,
     target_state: Optional[str] = None,
+    raise_on_error: bool = False,
 ) -> bool:
     """Transition: state -> Recovered (for auto_recovery) or Resolved (for operator resolution)"""
     db = _get_db()
@@ -542,6 +552,8 @@ def resolve_incident(
         return result.modified_count > 0
     except Exception as e:
         logger.error(f"resolve_incident error for {event_uuid}: {e}")
+        if raise_on_error:
+            raise
         return False
 
 
@@ -552,6 +564,7 @@ def mark_incident_unknown(
     last_seen_snapshot_url: Optional[str] = None,
     last_seen_image_path: Optional[str] = None,
     extra_meta: Optional[Dict] = None,
+    raise_on_error: bool = False,
 ) -> bool:
     """Transition: state -> Unknown when subject disappears without confirmed recovery or stream degrades."""
     db = _get_db()
@@ -588,10 +601,14 @@ def mark_incident_unknown(
         return result.modified_count > 0
     except Exception as e:
         logger.error(f"mark_incident_unknown error for {event_uuid}: {e}")
+        if raise_on_error:
+            raise
         return False
 
 
-def update_incident_notes(event_uuid: str, notes: str, extra_meta: Optional[Dict] = None) -> bool:
+def update_incident_notes(
+    event_uuid: str, notes: str, extra_meta: Optional[Dict] = None, raise_on_error: bool = False,
+) -> bool:
     """Append or update incident notes / metadata (e.g. subject left frame)"""
     db = _get_db()
     try:
@@ -610,6 +627,8 @@ def update_incident_notes(event_uuid: str, notes: str, extra_meta: Optional[Dict
         return result.modified_count > 0
     except Exception as e:
         logger.error(f"update_incident_notes error for {event_uuid}: {e}")
+        if raise_on_error:
+            raise
         return False
 
 
@@ -947,6 +966,58 @@ def get_active_cameras(cam_id: Optional[str] = None) -> List[Dict[str, Any]]:
 
 
 
+_CACHE_URL_FIELDS = ("path", "rtsp_url")
+
+
+def save_camera_cache(cameras: List[Dict[str, Any]], path: Path) -> bool:
+    """Persist the last good camera list so workers can start during a DB outage.
+
+    Stream URLs carry camera credentials, so they are stored AES-GCM encrypted
+    with RTSP_SECRET (never in plain text). Without a valid secret nothing is
+    written.
+    """
+    import json as _json
+    entries = []
+    try:
+        for cam in cameras:
+            entry = {k: v for k, v in cam.items() if k not in _CACHE_URL_FIELDS}
+            enc, iv = encrypt_rtsp_url(cam.get("path") or cam.get("rtsp_url") or "")
+            entry["rtsp_url_encrypted"], entry["rtsp_iv"] = enc, iv
+            entries.append(_json_safe(entry))
+        path = Path(path)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        tmp = path.with_suffix(path.suffix + ".tmp")
+        tmp.write_text(_json.dumps({"saved_at": _utcnow().isoformat(), "cameras": entries}), encoding="utf-8")
+        os.chmod(tmp, 0o600)
+        tmp.replace(path)
+        return True
+    except Exception as e:
+        logger.warning(f"Camera cache not saved: {e}")
+        return False
+
+
+def load_camera_cache(path: Path, cam_id: Optional[str] = None) -> List[Dict[str, Any]]:
+    """Load cameras saved by `save_camera_cache` (decrypting their URLs)."""
+    import json as _json
+    try:
+        data = _json.loads(Path(path).read_text(encoding="utf-8"))
+    except Exception:
+        return []
+    cameras = []
+    for entry in data.get("cameras", []):
+        if cam_id and cam_id not in (entry.get("code"), entry.get("id")):
+            continue
+        try:
+            url = decrypt_rtsp_url(entry["rtsp_url_encrypted"], entry["rtsp_iv"])
+        except Exception as e:
+            logger.warning(f"Cached camera {entry.get('code')} could not be decrypted: {e}")
+            continue
+        cam = {k: v for k, v in entry.items() if k not in ("rtsp_url_encrypted", "rtsp_iv")}
+        cam["path"] = cam["rtsp_url"] = url
+        cameras.append(cam)
+    return cameras
+
+
 def update_camera_status(cam_id: str, status: str, error_msg: Optional[str] = None) -> bool:
     """Update camera running status in MongoDB cctv_cameras (e.g. 'online', 'offline', 'error')."""
     try:
@@ -997,6 +1068,15 @@ def update_camera_ai_heartbeat(cam_id: str, status: str, info: Optional[Dict[str
 
 
 # ─── Health check ─────────────────────────────────────────────────────────────
+
+def ping() -> bool:
+    """Quiet connectivity probe used by db_outbox (no log line on success)."""
+    try:
+        _get_client().admin.command("ping")
+        return True
+    except Exception:
+        return False
+
 
 def health_check() -> bool:
     try:
