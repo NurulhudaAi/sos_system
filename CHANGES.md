@@ -1,3 +1,18 @@
+# Production Blockers: Missed Alerts & Database Outages — 2026-11-30
+
+| Severity | File(s) | Change |
+|---|---|---|
+| **Critical** | `detectors/fall_detector.py`, `config/thresholds.yaml` | New `fall.unexplained_lying_seconds` (default `30`). A track first seen already lying down had no fall evidence (never seen standing, no velocity spike), so `is_fallen` / `is_critical` were forced off forever. A victim whose track ID switched mid-fall, or who was on the floor when a worker restarted, was never alerted. Lying on the floor (not on furniture) this long now counts as evidence; short detection gaps (`unexplained_lying_gap_seconds`, 2 s) do not reset the timer. Set to `0` for the old behaviour. |
+| **Critical** | `tracker.py`, `main.py`, `eval/benchmark_accuracy.py` | `SpatialAlertDeduplicator` now knows track IDs. Before, any recent alert within 0.12 of the frame silenced the next one for 60 s and latched `fall_ev`, so a second person collapsing next to the first was never alerted. An earlier alert from a different track that is still visible now only suppresses near-identical positions (duplicate boxes); re-acquired tracks are still suppressed. |
+| **High** | `db_outbox.py` (new), `database.py`, `main.py`, `.env.example` | Camera workers no longer call MongoDB synchronously. Incident inserts, resolves, unknown/notes updates and object events go to a per-camera SQLite outbox (`SOS_DB_PATH` → `logs/sos_events.<camera>.db`) and a background thread delivers them in FIFO order, retrying with backoff during outages and after restarts (bounded at 5,000 rows). Heartbeat, zone and signal-config reads are skipped while the database is down. Mongo timeouts are now 3 s (`MONGODB_*_TIMEOUT_MS`). Before, each write could block the frame loop for 10 s and a failed incident insert was lost. |
+| **High** | `database.py`, `main.py` | `--from-db` saves the last good camera list to `logs/camera_cache.json` (stream URLs AES-GCM encrypted with `RTSP_SECRET`) and starts from it when MongoDB is unreachable at startup, instead of starting zero cameras. |
+| **High** | `supervisor.py`, `main.py` | Worker and supervisor now share `worker_key()` for heartbeat file names. They differed for `--dir` sources (`cam_N` vs. location), so the supervisor killed healthy workers every 180 s. |
+| **Tests** | `tests/test_fall_unexplained_lying.py`, `tests/test_production_blockers.py` | +27 tests (95 total). Accuracy benchmark (`eval/accuracy_audit_production_blockers`) is unchanged: Fall 9/9, Pose SOS 4/4, Hand SOS 7 TP / 3 FP / 1 FN, 4.68 false alarms/hour. |
+
+> ⚠️ Still open: rotate the camera / NVR credentials that remain in the public git history, and reduce Hand SOS false positives (all 3 false alarms in the benchmark).
+
+---
+
 # Security, Reliability & Accuracy Fixes — 2026-11-30
 
 Pull requests #11–#14.
