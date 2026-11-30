@@ -11,7 +11,8 @@ services:
     container_name: sos-model-server
     command: ["python3", "model_server.py"]
     ports:
-      - "8000:8000"
+      # Set MODEL_SERVER_BIND=127.0.0.1 when only this host (or a reverse proxy) needs the API.
+      - "${MODEL_SERVER_BIND:-0.0.0.0}:8000:8000"
     env_file:
       - .env
     environment:
@@ -32,6 +33,15 @@ services:
       - ./alerts:/app/alerts
       - ./config:/app/config
     restart: unless-stopped
+    init: true
+    logging: &default-logging
+      driver: json-file
+      options:
+        max-size: "20m"
+        max-file: "5"
+    # Optional caps (set to fit the host; too low a memory limit OOM-kills detection):
+    # mem_limit: 6g
+    # cpus: 4
     healthcheck:
       test: ["CMD-SHELL", "curl -f http://localhost:8000/health || exit 1"]
       interval: 10s
@@ -61,7 +71,7 @@ services:
       - DETECTOR_URL=http://model-server:8000
       - APP_ENV=${APP_ENV:-production}
     ports:
-      - "8081:8081"
+      - "${PIPELINE_BIND:-127.0.0.1}:8081:8081"
     volumes:
       - ./models:/app/models
       - ./logs:/app/logs
@@ -69,6 +79,11 @@ services:
       - ./config:/app/config
       - ./videos:/app/videos
     restart: unless-stopped
+    init: true
+    logging: *default-logging
+    # Optional caps; each camera worker is its own process (~0.5-1 GB each):
+    # mem_limit: 8g
+    # cpus: 4
     stop_grace_period: 30s
     # [PROD] Supervisor writes logs/heartbeat/_supervisor.json every 5s.
     # Per-camera liveness is in logs/heartbeat/<cam>.json and cctv_cameras.ai_status.

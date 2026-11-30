@@ -177,6 +177,12 @@ Share secrets only through a secure channel (e.g. a password manager), never thr
 ```bash
 docker compose up -d --build
 ```
+
+The containers run as an unprivileged user (UID/GID `1000` by default). On a Linux host, the bind-mounted folders must be writable by that user:
+```bash
+mkdir -p logs alerts && sudo chown -R 1000:1000 logs alerts models
+```
+Or build with your own IDs: `docker compose build --build-arg APP_UID=$(id -u) --build-arg APP_GID=$(id -g)`. The model server API is published on all interfaces by default; set `MODEL_SERVER_BIND=127.0.0.1` in `.env` when only this host or a reverse proxy needs it.
 ```bash
 docker compose logs -f
 ```
