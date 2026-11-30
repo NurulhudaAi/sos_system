@@ -33,6 +33,7 @@ fall:
   unknown_grace_seconds: 12.0
   cooldown_seconds: 60
   critical_seconds: 30.0
+  furniture_grace_seconds: 1.0   # upright->down next to furniture: on-furniture must last this long before fall timers reset
   danger_lying_seconds: 15.0
   danger_max_seconds: 120.0
   danger_min_seconds: 3.0
