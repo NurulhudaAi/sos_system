@@ -458,7 +458,7 @@ def main(src:str, port:int=8081, location:str="", cam_id:str="", use_vlc:bool=Fa
                 try:
                     zones.refresh_from_db()  # [PROD] cross-process zone hot-reload
                 except Exception as _ze:
-                    logger.debug(f"zone refresh failed: {_ze}")
+                    logger.warning(f"[{active_cam_id}] zone refresh failed: {_ze}")
                 try:
                     new_sig_cfg = db_module.get_camera_signal_config(active_cam_id)
                     if new_sig_cfg != current_signal_cfg:
