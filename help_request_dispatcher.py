@@ -1,4 +1,8 @@
+import hashlib
+import hmac
+import json
 import os
+import threading
 import time
 import requests
 import logging
@@ -19,14 +23,28 @@ class HelpRequestDispatcher:
     freezing detection for that camera exactly when an emergency happened.
     """
 
+    # Status codes that will not succeed on retry (bad URL, auth, payload).
+    # 408 / 429 are client-side codes that are worth retrying.
+    _RETRYABLE_4XX = (408, 429)
+
     def __init__(self, webhook_url: str = "", timeout: int = 5, db=None,
-                 max_retries: int = 3, async_send: bool = True, max_workers: int = 2):
+                 max_retries: int = 3, async_send: bool = True, max_workers: int = 4,
+                 max_pending: Optional[int] = None, secret: Optional[str] = None):
         self.webhook_url = webhook_url or os.getenv("HELP_WEBHOOK_URL", "")
         self.timeout = timeout
         self.db = db
         self.max_retries = max(1, int(max_retries))
         self.async_send = async_send
         self.enabled = bool(self.webhook_url)
+        # [PROD] Optional HMAC signing so the receiver can verify the sender.
+        self.secret = (secret if secret is not None else os.getenv("HELP_WEBHOOK_SECRET", "")).strip()
+        # [PROD] Bound the in-memory queue: if the receiver is down during an
+        # alert storm, an unbounded queue grows forever and new alerts wait
+        # behind minutes of retries for old ones.
+        self.max_pending = int(max_pending if max_pending is not None
+                               else os.getenv("HELP_WEBHOOK_MAX_PENDING", "200"))
+        self._pending = 0
+        self._pending_lock = threading.Lock()
         self._session = requests.Session()
         self._executor: Optional[ThreadPoolExecutor] = (
             ThreadPoolExecutor(max_workers=max_workers, thread_name_prefix="help-webhook")
@@ -118,8 +136,46 @@ class HelpRequestDispatcher:
             return False
 
         if self._executor is not None:
-            return self._executor.submit(self._deliver, payload)
+            with self._pending_lock:
+                if self._pending >= self.max_pending:
+                    logger.error(f"[ERROR] Help request queue full ({self._pending}) — dropping "
+                                 f"{event_type} {str(event_uuid)[:8]}")
+                    print(f"[Webhook] [ERROR] queue full ({self._pending} pending) — help request DROPPED "
+                          f"(event={event_type} uuid={str(event_uuid)[:8]})")
+                    self._log_to_db(payload, "DROPPED", "Webhook queue full")
+                    return False
+                self._pending += 1
+            return self._executor.submit(self._deliver_tracked, payload)
         return self._deliver(payload)
+
+    def pending(self) -> int:
+        with self._pending_lock:
+            return self._pending
+
+    def _deliver_tracked(self, payload: Dict[str, Any]) -> bool:
+        try:
+            return self._deliver(payload)
+        finally:
+            with self._pending_lock:
+                self._pending -= 1
+
+    def _log_to_db(self, payload: Dict[str, Any], status: str, error: Optional[str]) -> None:
+        if not self.db:
+            return
+        try:
+            self.db.insert_help_request(
+                event_uuid=payload.get("event_uuid"),
+                webhook_url=self._mask_url(self.webhook_url),
+                status=status,
+                error=error,
+            )
+        except Exception as e:
+            logger.warning(f"Could not log help request: {e}")
+
+    def sign_body(self, body: bytes, timestamp: str) -> str:
+        """HMAC-SHA256 over "<timestamp>.<body>" (hex), sent as X-SOS-Signature."""
+        msg = timestamp.encode("utf-8") + b"." + body
+        return "sha256=" + hmac.new(self.secret.encode("utf-8"), msg, hashlib.sha256).hexdigest()
 
     def _deliver(self, payload: Dict[str, Any]) -> bool:
         success = False
@@ -130,20 +186,13 @@ class HelpRequestDispatcher:
         if not success:
             print(f"[Webhook] [ERROR] help request FAILED after {self.max_retries} attempts "
                   f"(event={payload.get('event_type')} uuid={str(payload.get('event_uuid'))[:8]})")
-        if self.db:
-            try:
-                self.db.insert_help_request(
-                    event_uuid=payload.get("event_uuid"),
-                    webhook_url=self._mask_url(self.webhook_url),
-                    status="SENT" if success else "FAILED",
-                    error=None if success else "Max retries exceeded",
-                )
-            except Exception as e:
-                logger.warning(f"Could not log help request: {e}")
+        self._log_to_db(payload, "SENT" if success else "FAILED",
+                        None if success else "Max retries exceeded")
         return success
 
     def _send_with_retries(self, payload: Dict, max_retries: int = 3) -> bool:
         """Send webhook with retry logic (exponential backoff 1s, 2s, 4s ...)."""
+        body = json.dumps(payload, separators=(",", ":"), default=str).encode("utf-8")
         for attempt in range(max_retries):
             last = attempt >= max_retries - 1
             try:
@@ -152,11 +201,16 @@ class HelpRequestDispatcher:
                     if getattr(requests.post, "__module__", "") != "requests.api"
                     else self._session.post
                 )
+                headers = {"Content-Type": "application/json"}
+                if self.secret:
+                    ts = str(int(time.time()))
+                    headers["X-SOS-Timestamp"] = ts
+                    headers["X-SOS-Signature"] = self.sign_body(body, ts)
                 response = post_fn(
                     self.webhook_url,
-                    json=payload,
+                    data=body,
                     timeout=self.timeout,
-                    headers={"Content-Type": "application/json"}
+                    headers=headers,
                 )
                 if response.status_code in (200, 201, 202, 204):
                     logger.info(
@@ -165,6 +219,8 @@ class HelpRequestDispatcher:
                     )
                     return True
                 logger.warning(f"[WARN] Help request returned {response.status_code}: {response.text[:100]}")
+                if 400 <= response.status_code < 500 and response.status_code not in self._RETRYABLE_4XX:
+                    return False  # misconfiguration; retrying only delays other alerts
             except requests.Timeout:
                 logger.warning(f"[WARN] Webhook timeout (attempt {attempt + 1}/{max_retries})")
             except Exception as e:
