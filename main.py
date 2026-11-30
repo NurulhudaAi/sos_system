@@ -1033,6 +1033,7 @@ def main(src:str, port:int=8081, location:str="", cam_id:str="", use_vlc:bool=Fa
                                 except Exception as e:
                                     print(f"[Webhook] pose_sos help request error: {e}")
                             _pose_last_event_ts[tid] = now_t
+                            head_d.mark_triggered(tid, now_t)
                             if is_hand_co_active:
                                 _hand_last_event_ts[tid] = now_t
 

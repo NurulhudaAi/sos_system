@@ -692,6 +692,7 @@ def run_video_pipeline(
                         "snapshot": str(snap_file),
                     })
                     _pose_last_ts[tid] = now_t
+                    head_d.mark_triggered(tid, now_t)
                     if is_hand_co:
                         _hand_last_ts[tid] = now_t
 
