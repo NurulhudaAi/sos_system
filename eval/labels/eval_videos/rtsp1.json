@@ -1,0 +1,40 @@
+{
+  "video": "rtsp1.mp4",
+  "set": "positive",
+  "status": "draft",
+  "labeled_by": "draft by Claude Code from frame review 2026-11-30; needs a human check",
+  "camera": "LIB-FL4-09",
+  "notes": "Clock 15:13:39-15:16:30. positive1/positive2 are cut from this recording.",
+  "events": [
+    {
+      "event_type": "fall",
+      "start_sec": 23.0,
+      "end_sec": 170.0,
+      "notes": "Person goes down by the shelf at ~23 s and stays on the floor most of the clip (crawls, lies; sits up ~165 s).",
+      "region": [
+        0.05,
+        0.5,
+        0.45,
+        1.0
+      ]
+    }
+  ],
+  "ignore": [
+    {
+      "start_sec": 86.0,
+      "end_sec": 99.0,
+      "detectors": [
+        "hand_sos"
+      ],
+      "reason": "Second person raises an open palm near the face; 3-step not clearly visible."
+    },
+    {
+      "start_sec": 150.0,
+      "end_sec": 166.0,
+      "detectors": [
+        "hand_sos"
+      ],
+      "reason": "Person by the shelf raises a hand; 3-step not clearly visible."
+    }
+  ]
+}

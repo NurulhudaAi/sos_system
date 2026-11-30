@@ -7,6 +7,7 @@
 ## How was this tested?
 - [ ] `python3 -m unittest discover -s tests -v`
 - [ ] `python3 scripts/check_english_only.py --commits origin/main..HEAD`
+- [ ] Detection change? Ran the regression suite (`eval/README.md`) and pasted its summary table below; no regression vs `eval/baselines/eval_videos.json`
 - [ ] Manual / eval run (describe):
 
 ## Risk and rollback
