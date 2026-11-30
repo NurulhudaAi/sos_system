@@ -34,6 +34,8 @@ fall:
   cooldown_seconds: 60
   critical_seconds: 30.0
   furniture_grace_seconds: 1.0   # upright->down next to furniture: on-furniture must last this long before fall timers reset
+  unexplained_lying_seconds: 30.0   # floor lying this long counts as a fall even if the fall itself was not seen (ID switch / restart); 0 disables
+  unexplained_lying_gap_seconds: 2.0
   danger_lying_seconds: 15.0
   danger_max_seconds: 120.0
   danger_min_seconds: 3.0
