@@ -304,7 +304,7 @@ class AuditFixes11To18LogicAndLeakTests(unittest.TestCase):
                     "imagePath": big_b64,
                 },
             )
-        inserted_doc = fake_col.insert_one.call_args[0][0]
+        inserted_doc = fake_col.update_one.call_args[0][1]["$setOnInsert"]  # idempotent upsert
         self.assertEqual(inserted_doc["snapshotUrl"], big_b64)
         self.assertIsNone(inserted_doc["snapshot_base64"])
         self.assertNotIn("snapshotUrl", inserted_doc["metadata"])
