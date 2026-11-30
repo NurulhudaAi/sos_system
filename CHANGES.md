@@ -1,3 +1,18 @@
+# FallGuard Training Data Tooling — 2026-12-01
+
+| Area | File(s) | Change |
+|---|---|---|
+| Data | `scripts/fallguard_data.py` | `export` samples frames from training footage and pre-labels every person (COCO Keypoints for CVAT / Label Studio). Pre-labels merge the normal pose pass, FallGuard's posture and pose passes on the frame rotated 90/270 degrees; people found only on a rotated frame are flagged `check_first` and default to `laying`. `build` converts the corrected labels into a YOLO-pose dataset split by video. Both refuse evaluation-set videos (`eval/labels/**` and the CCTV benchmark). |
+| Docs | `docs/annotation_guide.md` | What footage to collect, how to correct labels, build, train and verify with the regression suite. |
+| Repo | `.gitignore` | `dataset/` is ignored (frames of people). |
+| Tests | `tests/test_fallguard_data.py` | 8 tests: rotation mapping against `cv2.rotate`, merging, COCO to YOLO-pose, split by video, leakage guard. |
+
+Why: the person lying head-first towards the camera in rtsp9 (~54-64 s) is not detected by the pose model or FallGuard at any resolution (640-1280, conf 0.10), so `prepare_and_train_fallguard.py prepare`, which auto-labels with the pose model, can never add them to the training set. On rtsp9 the rotated passes pre-label that person correctly at 56, 58 and 60 s; the other 12 rotation-only boxes were wrong (window, plant, groups), so rotation is used for pre-labelling, not live detection.
+
+Note: `DEFAULT_FALL_WINDOWS` in `prepare_and_train_fallguard.py` lists three CCTV benchmark videos as training data. If the current FallGuard weights were trained on them, the old benchmark measured on training data.
+
+---
+
 # Evaluation & Regression Suite — 2026-11-30
 
 | Area | File(s) | Change |
