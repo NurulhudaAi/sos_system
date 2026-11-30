@@ -651,6 +651,7 @@ def run_video_pipeline(
                             "sub_type": "hand_sos",
                             "label": lbl,
                             "track_id": tid,
+                            "center": [round(cx, 4), round(cy, 4)],  # normalized, for label regions
                             "confidence": round(max(conf, 0.98 if is_pose_fused else 0.90), 2),
                             "person_confidence": round(conf, 2),
                             "cx": round(cx, 4),
@@ -695,6 +696,7 @@ def run_video_pipeline(
                         "gesture_option": g_opt,
                         "label": lbl,
                         "track_id": tid,
+                        "center": [round(cx, 4), round(cy, 4)],  # normalized, for label regions
                         "confidence": float(head_res.get("event_confidence") or 0.90),
                         "person_confidence": round(conf, 2),
                         "snapshot": str(snap_file),
@@ -721,6 +723,7 @@ def run_video_pipeline(
                         "video": video_path.name,
                         "timestamp_sec": round(now_t, 2),
                         "track_id": tid,
+                        "center": [round(cx, 4), round(cy, 4)],  # normalized, for label regions
                         "spine_angle": fr.get("spine_angle"),
                         "bbox_ratio": fr.get("bbox_ratio"),
                     })
@@ -747,6 +750,7 @@ def run_video_pipeline(
                             "sub_type": "fall",
                             "label": lbl,
                             "track_id": tid,
+                            "center": [round(cx, 4), round(cy, 4)],  # normalized, for label regions
                             "confidence": round(float(ev_conf), 2),
                             "person_confidence": round(conf, 2),
                             "snapshot": str(snap_file),
