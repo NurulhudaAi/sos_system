@@ -1,0 +1,434 @@
+{
+  "summary": {
+    "videos_dir": "eval_videos/videos",
+    "evaluated_at": "2026-11-30T23:20:38",
+    "wall_clock_seconds": 85.5,
+    "positive_videos": 12,
+    "positive_videos_with_any_alert": 7,
+    "negative_videos": 7,
+    "negative_seconds": 351.6,
+    "negative_false_alarms": {
+      "fall": 1,
+      "hand_sos": 0,
+      "pose_sos": 0
+    },
+    "negative_false_alarms_per_hour": 10.24
+  },
+  "per_video": [
+    {
+      "class": "positive",
+      "video": "positive1.mp4",
+      "duration_s": 31.39,
+      "error": null,
+      "max_hand_step": 2,
+      "alerts": {
+        "fall": 0,
+        "hand_sos": 0,
+        "pose_sos": 0
+      },
+      "events": []
+    },
+    {
+      "class": "positive",
+      "video": "positive2.mp4",
+      "duration_s": 31.13,
+      "error": null,
+      "max_hand_step": 3,
+      "alerts": {
+        "fall": 0,
+        "hand_sos": 1,
+        "pose_sos": 0
+      },
+      "events": [
+        {
+          "detector": "hand_sos",
+          "t": 11.5,
+          "label": "HAND SOS [tid=1]",
+          "track_id": 1,
+          "snapshot": "snapshots/positive2/hand_sos_tid1_11s.jpg",
+          "features": {
+            "side": "right",
+            "wrist_conf": 0.89,
+            "wrist_nose_d_sh": 1.11,
+            "wrist_face_min_d_sh": 0.85,
+            "wrist_above_nose_sh": -0.6,
+            "wrist_above_shoulder_sh": 0.06,
+            "forearm_sh": 0.52,
+            "upper_arm_sh": 0.66,
+            "sh_w_px": 97.7,
+            "secs_since_step1": 7.5,
+            "step_times": {
+              "1": 0.0,
+              "2": 5.38,
+              "3": 7.0
+            }
+          }
+        }
+      ]
+    },
+    {
+      "class": "positive",
+      "video": "positive3.mp4",
+      "duration_s": 24.46,
+      "error": null,
+      "max_hand_step": 3,
+      "alerts": {
+        "fall": 0,
+        "hand_sos": 0,
+        "pose_sos": 0
+      },
+      "events": []
+    },
+    {
+      "class": "positive",
+      "video": "positive5.mp4",
+      "duration_s": 63.41,
+      "error": null,
+      "max_hand_step": 2,
+      "alerts": {
+        "fall": 0,
+        "hand_sos": 0,
+        "pose_sos": 1
+      },
+      "events": [
+        {
+          "detector": "pose_sos",
+          "t": 30.14,
+          "label": "GESTURE SOS [tid=1] Hands Overhead (V) held=3.3s",
+          "track_id": 1,
+          "snapshot": "snapshots/positive5/pose_sos_tid1_30s.jpg",
+          "features": null
+        }
+      ]
+    },
+    {
+      "class": "positive",
+      "video": "positive6.mp4",
+      "duration_s": 25.59,
+      "error": null,
+      "max_hand_step": 3,
+      "alerts": {
+        "fall": 0,
+        "hand_sos": 0,
+        "pose_sos": 0
+      },
+      "events": []
+    },
+    {
+      "class": "positive",
+      "video": "positive7.mp4",
+      "duration_s": 93.09,
+      "error": null,
+      "max_hand_step": 1,
+      "alerts": {
+        "fall": 0,
+        "hand_sos": 0,
+        "pose_sos": 1
+      },
+      "events": [
+        {
+          "detector": "pose_sos",
+          "t": 39.43,
+          "label": "GESTURE SOS [tid=2] Hands Overhead (V) held=3.2s",
+          "track_id": 2,
+          "snapshot": "snapshots/positive7/pose_sos_tid2_39s.jpg",
+          "features": null
+        }
+      ]
+    },
+    {
+      "class": "positive",
+      "video": "rtsp1.mp4",
+      "duration_s": 182.53,
+      "error": null,
+      "max_hand_step": 3,
+      "alerts": {
+        "fall": 1,
+        "hand_sos": 1,
+        "pose_sos": 0
+      },
+      "events": [
+        {
+          "detector": "fall",
+          "t": 28.9,
+          "label": "FALL [tid=1] 47deg down=10.0s",
+          "track_id": 1,
+          "snapshot": "snapshots/rtsp1/fall_tid1_28s.jpg",
+          "features": null
+        },
+        {
+          "detector": "hand_sos",
+          "t": 162.89,
+          "label": "HAND SOS [tid=9]",
+          "track_id": 9,
+          "snapshot": "snapshots/rtsp1/hand_sos_tid9_162s.jpg",
+          "features": {
+            "side": "right",
+            "wrist_conf": 0.89,
+            "wrist_nose_d_sh": 1.11,
+            "wrist_face_min_d_sh": 0.85,
+            "wrist_above_nose_sh": -0.6,
+            "wrist_above_shoulder_sh": 0.06,
+            "forearm_sh": 0.52,
+            "upper_arm_sh": 0.66,
+            "sh_w_px": 97.7,
+            "secs_since_step1": 7.51,
+            "step_times": {
+              "1": 0.0,
+              "2": 5.38,
+              "3": 7.01
+            }
+          }
+        }
+      ]
+    },
+    {
+      "class": "positive",
+      "video": "rtsp11.avi",
+      "duration_s": 47.83,
+      "error": null,
+      "max_hand_step": 1,
+      "alerts": {
+        "fall": 0,
+        "hand_sos": 0,
+        "pose_sos": 0
+      },
+      "events": []
+    },
+    {
+      "class": "positive",
+      "video": "rtsp3.mp4",
+      "duration_s": 141.63,
+      "error": null,
+      "max_hand_step": 3,
+      "alerts": {
+        "fall": 0,
+        "hand_sos": 0,
+        "pose_sos": 0
+      },
+      "events": []
+    },
+    {
+      "class": "positive",
+      "video": "rtsp5.avi",
+      "duration_s": 251.0,
+      "error": null,
+      "max_hand_step": 3,
+      "alerts": {
+        "fall": 0,
+        "hand_sos": 1,
+        "pose_sos": 1
+      },
+      "events": [
+        {
+          "detector": "hand_sos",
+          "t": 140.07,
+          "label": "HAND SOS [tid=8]",
+          "track_id": 8,
+          "snapshot": "snapshots/rtsp5/hand_sos_tid8_140s.jpg",
+          "features": {
+            "side": "right",
+            "wrist_conf": 0.96,
+            "wrist_nose_d_sh": 1.9,
+            "wrist_face_min_d_sh": 1.9,
+            "wrist_above_nose_sh": -1.89,
+            "wrist_above_shoulder_sh": -1.14,
+            "forearm_sh": 1.32,
+            "upper_arm_sh": 1.55,
+            "sh_w_px": 41.2,
+            "secs_since_step1": 4.0,
+            "step_times": {
+              "1": 0.0,
+              "2": 2.75,
+              "3": 3.13
+            }
+          }
+        },
+        {
+          "detector": "pose_sos",
+          "t": 217.11,
+          "label": "GESTURE SOS [tid=8] Hands Overhead (V) held=3.3s",
+          "track_id": 8,
+          "snapshot": "snapshots/rtsp5/pose_sos_tid8_217s.jpg",
+          "features": null
+        }
+      ]
+    },
+    {
+      "class": "positive",
+      "video": "rtsp6.avi",
+      "duration_s": 173.58,
+      "error": null,
+      "max_hand_step": 3,
+      "alerts": {
+        "fall": 0,
+        "hand_sos": 1,
+        "pose_sos": 2
+      },
+      "events": [
+        {
+          "detector": "hand_sos",
+          "t": 116.22,
+          "label": "HAND SOS [tid=31]",
+          "track_id": 31,
+          "snapshot": "snapshots/rtsp6/hand_sos_tid31_116s.jpg",
+          "features": {
+            "side": "right",
+            "wrist_conf": 0.98,
+            "wrist_nose_d_sh": 1.42,
+            "wrist_face_min_d_sh": 1.35,
+            "wrist_above_nose_sh": -1.07,
+            "wrist_above_shoulder_sh": -0.73,
+            "forearm_sh": 0.41,
+            "upper_arm_sh": 0.94,
+            "sh_w_px": 100.7,
+            "secs_since_step1": 15.12,
+            "step_times": {
+              "1": 0.0,
+              "2": 14.37,
+              "3": 14.62
+            }
+          }
+        },
+        {
+          "detector": "pose_sos",
+          "t": 121.59,
+          "label": "GESTURE SOS [tid=31] Hands Overhead (V) held=3.6s",
+          "track_id": 31,
+          "snapshot": "snapshots/rtsp6/pose_sos_tid31_121s.jpg",
+          "features": null
+        },
+        {
+          "detector": "pose_sos",
+          "t": 153.71,
+          "label": "GESTURE SOS [tid=11] Triangle Overhead held=3.6s",
+          "track_id": 11,
+          "snapshot": "snapshots/rtsp6/pose_sos_tid11_153s.jpg",
+          "features": null
+        }
+      ]
+    },
+    {
+      "class": "positive",
+      "video": "rtsp9.avi",
+      "duration_s": 93.59,
+      "error": null,
+      "max_hand_step": 2,
+      "alerts": {
+        "fall": 0,
+        "hand_sos": 0,
+        "pose_sos": 1
+      },
+      "events": [
+        {
+          "detector": "pose_sos",
+          "t": 39.99,
+          "label": "GESTURE SOS [tid=1] Hands Overhead (V) held=3.7s",
+          "track_id": 1,
+          "snapshot": "snapshots/rtsp9/pose_sos_tid1_39s.jpg",
+          "features": null
+        }
+      ]
+    },
+    {
+      "class": "negative",
+      "video": "negative1.avi",
+      "duration_s": 70.12,
+      "error": null,
+      "max_hand_step": 3,
+      "alerts": {
+        "fall": 0,
+        "hand_sos": 0,
+        "pose_sos": 0
+      },
+      "events": []
+    },
+    {
+      "class": "negative",
+      "video": "negative2.mp4",
+      "duration_s": 63.16,
+      "error": null,
+      "max_hand_step": 2,
+      "alerts": {
+        "fall": 0,
+        "hand_sos": 0,
+        "pose_sos": 0
+      },
+      "events": []
+    },
+    {
+      "class": "negative",
+      "video": "negative3.avi",
+      "duration_s": 10.76,
+      "error": null,
+      "max_hand_step": 0,
+      "alerts": {
+        "fall": 0,
+        "hand_sos": 0,
+        "pose_sos": 0
+      },
+      "events": []
+    },
+    {
+      "class": "negative",
+      "video": "negative4.avi",
+      "duration_s": 8.36,
+      "error": null,
+      "max_hand_step": 0,
+      "alerts": {
+        "fall": 0,
+        "hand_sos": 0,
+        "pose_sos": 0
+      },
+      "events": []
+    },
+    {
+      "class": "negative",
+      "video": "negative5.avi",
+      "duration_s": 63.23,
+      "error": null,
+      "max_hand_step": 1,
+      "alerts": {
+        "fall": 1,
+        "hand_sos": 0,
+        "pose_sos": 0
+      },
+      "events": [
+        {
+          "detector": "fall",
+          "t": 40.11,
+          "label": "FALL [tid=2] 28deg down=10.0s",
+          "track_id": 2,
+          "snapshot": "snapshots/negative5/fall_tid2_40s.jpg",
+          "features": null
+        }
+      ]
+    },
+    {
+      "class": "negative",
+      "video": "negative6.avi",
+      "duration_s": 83.72,
+      "error": null,
+      "max_hand_step": 2,
+      "alerts": {
+        "fall": 0,
+        "hand_sos": 0,
+        "pose_sos": 0
+      },
+      "events": []
+    },
+    {
+      "class": "negative",
+      "video": "negative7.avi",
+      "duration_s": 52.28,
+      "error": null,
+      "max_hand_step": 3,
+      "alerts": {
+        "fall": 0,
+        "hand_sos": 0,
+        "pose_sos": 0
+      },
+      "events": []
+    }
+  ]
+}
