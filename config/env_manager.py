@@ -131,9 +131,9 @@ class EnvManager:
                 user = match.group(1)
                 return f"mongodb+srv://{user}:***@[MASKED]"
             return value[:14] + "***"
-        if len(value) <= 8:
-            return "***"
-        return value[:4] + "***" + value[-2:]
+        # Never print any characters of a secret; its length is enough to tell
+        # whether it is set and roughly the right kind of value.
+        return f"*** (set, {len(value)} chars)"
 
     @staticmethod
     def get_safe_config():
