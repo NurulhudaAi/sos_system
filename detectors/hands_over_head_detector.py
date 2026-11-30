@@ -59,6 +59,10 @@ class HandsOverHeadDetector:
         self._last_option = {}    # last detected gesture option ("triangle_overhead" or "hands_overhead_v")
         self._wrist_hist = {}     # tid -> deque of (now, rel_lx, rel_rx, shoulder_w) for waving detection
 
+    def mark_triggered(self, tid: int, timestamp: float = None) -> None:
+        """Start the per-track cooldown after an alert for `tid` was actually sent."""
+        self._cooldown[tid] = time.time() if timestamp is None else float(timestamp)
+
     def cleanup_track(self, tid: int) -> None:
         """Remove per-track state for a disappeared track."""
         self._since.pop(tid, None)
@@ -293,13 +297,15 @@ class HandsOverHeadDetector:
             duration_factor = min(1.0, time_held / max(1.0, self.confirm_s))
             event_conf = round(min(0.99, max(0.85, 0.80 + 0.12 * avg_kp + 0.07 * duration_factor)), 2)
 
-        # Cooldown check
+        # Cooldown check. The cooldown is NOT started here: the caller may still
+        # drop this trigger (spatial dedup, a hand alert a moment ago), and
+        # starting it anyway silenced a real gesture for cooldown_seconds.
+        # Call mark_triggered() once the alert is actually sent.
         triggered = False
         if is_confirmed:
             last_trigger = self._cooldown.get(tid, -1e9)
             if now - last_trigger >= self.cooldown_s:
                 triggered = True
-                self._cooldown[tid] = now
 
         return {
             "gesture_detected": bool(gesture_detected),
