@@ -38,6 +38,13 @@ import cv2
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
+# Camera URLs (with credentials) live in the gitignored .env, never in code.
+try:
+    from dotenv import load_dotenv
+    load_dotenv(ROOT / ".env")
+except ImportError:
+    pass
+
 from stream_reader import LatestFrameReader
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
@@ -388,10 +395,12 @@ def start_recorder(source: str, port: int = 8082, max_minutes: int = 60):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Record live camera session with real-time ground truth labels")
     parser.add_argument("--source", "-s", type=str,
-                        default="rtsp://mfustream:mediamfu2025@172.28.107.86:554/cam/realmonitor?channel=1&subtype=0",
-                        help="Camera RTSP stream or device index")
+                        default=os.getenv("DORM_RTSP_URL") or os.getenv("RTSP_URL"),
+                        help="Camera RTSP stream or device index (default: env DORM_RTSP_URL / RTSP_URL from .env)")
     parser.add_argument("--port", "-p", type=int, default=8082, help="Web UI port (default 8082)")
     parser.add_argument("--max-minutes", "-m", type=int, default=60, help="Maximum recording duration in minutes")
     args = parser.parse_args()
+    if not args.source:
+        parser.error("ต้องระบุ --source หรือตั้ง DORM_RTSP_URL / RTSP_URL ใน .env")
 
     start_recorder(source=args.source, port=args.port, max_minutes=args.max_minutes)

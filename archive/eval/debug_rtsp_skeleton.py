@@ -21,7 +21,7 @@ Usage:
 
     # จาก RTSP stream:
     python3 eval/debug_rtsp_skeleton.py \\
-        --source "rtsp://mfustream:mediamfu2025@172.28.106.79/Streaming/Channels/101" \\
+        --source "$RTSP_URL" \\
         --detector-url http://127.0.0.1:8000 \\
         --out-dir eval/debug_skeleton_out \\
         --max-seconds 60

@@ -23,9 +23,9 @@ Flow (ตาม references/detection-flow.md):
     - AlertDispatcher import path ยังไม่ยืนยัน — ถ้าหาไม่เจอจะ fallback เป็น dispatcher
       ง่าย ๆ ในไฟล์นี้เอง (severity/cooldown พื้นฐาน ไม่ตรงกับของจริง)
 
-วิธีรัน:
+วิธีรัน (ตั้ง RTSP_URL ใน .env แล้วไม่ต้องใส่ --rtsp-url ก็ได้):
     python3 eval/live_full_rtsp.py \
-        --rtsp-url "rtsp://mfustream:mediamfu2025@172.28.106.79/Streaming/Channels/101" \
+        --rtsp-url "$RTSP_URL" \
         --detector-url http://127.0.0.1:8000 \
         --location "ห้องสมุด" \
         --source-id "cam-101" \
@@ -485,13 +485,16 @@ def run_live(rtsp_url, detector_url, obj_cfg, fall_cfg, hand_cfg,
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--rtsp-url", default="rtsp://mfustream:mediamfu2025@172.28.106.79/Streaming/Channels/101")
+    ap.add_argument("--rtsp-url", default=os.getenv("RTSP_URL"),
+                    help="RTSP URL ของกล้อง (default: env RTSP_URL จาก .env)")
     ap.add_argument("--detector-url", default="http://127.0.0.1:8000")
     ap.add_argument("--location", default="")
     ap.add_argument("--source-id", default="cam-101")
     ap.add_argument("--sample-fps", type=int, default=5)
     ap.add_argument("--reconnect-wait-sec", type=float, default=3.0)
     args = ap.parse_args()
+    if not args.rtsp_url:
+        ap.error("ต้องระบุ --rtsp-url หรือตั้ง RTSP_URL ใน .env")
 
     try:
         thresholds = yaml.safe_load(Path("config/thresholds.yaml").read_text())
