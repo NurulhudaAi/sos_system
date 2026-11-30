@@ -48,6 +48,9 @@ class HandsOverHeadDetector:
         self.confirm_s          = cfg.get("confirm_seconds", 6.5)          # Static V-shape hold (blocks 2-4s stretching)
         self.waving_confirm_s   = cfg.get("waving_confirm_seconds", 4.0)   # Active left-right waving overhead
         self.triangle_confirm_s = cfg.get("triangle_confirm_seconds", 4.5) # Deliberate roof-triangle posture
+        # Triangle geometry, as fractions of shoulder width (were hard-coded; yaml values were ignored)
+        self.triangle_wrist_max_sep = float(cfg.get("triangle_wrist_max_sep_ratio", 0.40))
+        self.triangle_elbow_min = float(cfg.get("triangle_elbow_min_ratio", 0.80))
         self.grace_s            = cfg.get("grace_seconds", 1.2)            # Motion-blur dropout tolerance when waving
         self.cooldown_s         = cfg.get("cooldown_seconds", 30)
         self.margin_above       = cfg.get("margin_above_nose", 0.03)
@@ -204,8 +207,8 @@ class HandsOverHeadDetector:
             r_wrist_y <= shoulder_y - min_rise and
             l_wrist_y <= head_top_limit and
             r_wrist_y <= head_top_limit and
-            wrist_sep <= max(25.0, 0.40 * shoulder_w) and
-            elbow_sep >= max(wrist_sep * 1.45, 0.80 * shoulder_w)
+            wrist_sep <= max(25.0, self.triangle_wrist_max_sep * shoulder_w) and
+            elbow_sep >= max(wrist_sep * 1.45, self.triangle_elbow_min * shoulder_w)
         )
 
         # ── Option 2: Hands Raised V-Shape ──
