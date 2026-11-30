@@ -64,6 +64,9 @@ from typing import Optional, List, Dict, Any
 import uvicorn
 import os
 import yaml, time, io, logging
+from pathlib import Path
+import numpy as np
+import cv2
 try:  # [PROD] load .env so AI_SERVICE_KEY / CORS_ORIGINS apply when run outside docker
     from dotenv import load_dotenv
     load_dotenv(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".env"))
@@ -88,9 +91,8 @@ def _read_bounded_image(image: UploadFile) -> Optional[np.ndarray]:
         return None
     arr = np.frombuffer(data, np.uint8)
     return cv2.imdecode(arr, cv2.IMREAD_COLOR)
-from pathlib import Path
-import numpy as np
-import cv2
+
+
 from ultralytics import YOLO
 import socket
 
