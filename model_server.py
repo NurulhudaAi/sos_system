@@ -824,6 +824,18 @@ async def save_camera_zones(cam_id: str, payload: Any = Body(...)):
     if zones is None:
         raise HTTPException(status_code=400, detail="Missing 'zones' array in request body")
 
+    # Validate BEFORE writing: a bad zone stored in MongoDB used to crash the camera
+    # worker on its next start (restart loop), and pixel coordinates silently
+    # disabled detection. The web replaces the whole set, so reject it as a whole.
+    from pipeline import validate_zones
+    zone_errors = validate_zones(zones)
+    if zone_errors:
+        logger.warning(f"[save_camera_zones] rejected zones for {cam_id}: {zone_errors}")
+        raise HTTPException(status_code=400, detail={
+            "message": "Invalid zones — nothing was saved",
+            "errors": zone_errors,
+        })
+
     # Persist to MongoDB
     saved_in_db = False
     try:

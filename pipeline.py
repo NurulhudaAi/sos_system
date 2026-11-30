@@ -25,6 +25,103 @@ def get_zone_manager(cam_id: str) -> Optional["ZoneManager"]:
     """Look up the active ZoneManager instance for a camera."""
     return ZONE_MANAGERS.get(str(cam_id))
 
+
+# ─── Zone validation (shared by POST /zones and the camera worker) ───────────
+# Zone coordinates are fractions (0–1) of the full frame. One bad zone used to
+# crash ZoneManager() at worker startup (restart loop → camera offline), and
+# pixel coordinates silently disabled detection, so every zone is checked here.
+ZONE_COORD_TOLERANCE = 0.02   # UI drag can overshoot the image edge slightly → clamp
+MAX_ZONES_PER_CAMERA = 50
+MAX_POINTS_PER_ZONE  = 200
+_MIN_POLY_AREA       = 1e-6   # in normalized units² — rejects collinear / duplicate points
+
+
+def _zone_label(z: Any, i: int) -> str:
+    if isinstance(z, dict):
+        for k in ("name", "label", "id"):
+            if z.get(k):
+                return str(z[k])
+    return f"#{i + 1}"
+
+
+def _to_unit_coord(v: Any, axis: str) -> float:
+    if v is None or isinstance(v, bool):
+        raise ValueError(f"{axis} is {v!r}")
+    try:
+        f = float(v)
+    except (TypeError, ValueError):
+        raise ValueError(f"{axis} is not a number ({v!r})")
+    if not np.isfinite(f):
+        raise ValueError(f"{axis} is not finite ({v!r})")
+    if f < -ZONE_COORD_TOLERANCE or f > 1.0 + ZONE_COORD_TOLERANCE:
+        raise ValueError(f"{axis}={f:g} is outside 0–1 (pixel coordinates? zones must be fractions of the frame)")
+    return min(1.0, max(0.0, f))
+
+
+def _parse_zone_point(p: Any) -> List[float]:
+    if isinstance(p, dict):
+        for kx, ky in (("x", "y"), ("X", "Y"), ("lng", "lat")):
+            if kx in p and ky in p:
+                return [_to_unit_coord(p[kx], kx), _to_unit_coord(p[ky], ky)]
+        raise ValueError(f"point {p!r} has no x/y")
+    if isinstance(p, (list, tuple)) and len(p) >= 2:
+        return [_to_unit_coord(p[0], "x"), _to_unit_coord(p[1], "y")]
+    raise ValueError(f"point {p!r} is not {{x, y}} or [x, y]")
+
+
+def compile_zone(z: Any) -> Optional[np.ndarray]:
+    """Validate one zone. Returns its polygon (N×2 float32, normalized) or None for a
+    rectangle zone. Raises ValueError with a human-readable reason if the zone is invalid.
+
+    A zone with non-empty `points` is a polygon (≥3 valid points, non-zero area);
+    otherwise it must be a rectangle with all of x1, y1, x2, y2 and x1<x2, y1<y2.
+    """
+    if not isinstance(z, dict):
+        raise ValueError(f"zone must be an object, got {type(z).__name__}")
+    pts = z.get("points")
+    if pts not in (None, []):
+        if not isinstance(pts, (list, tuple)):
+            raise ValueError("points must be a list")
+        if len(pts) > MAX_POINTS_PER_ZONE:
+            raise ValueError(f"too many points ({len(pts)} > {MAX_POINTS_PER_ZONE})")
+        cleaned = []
+        for j, p in enumerate(pts):
+            try:
+                cleaned.append(_parse_zone_point(p))
+            except ValueError as e:
+                raise ValueError(f"points[{j}]: {e}")
+        if len(cleaned) < 3:
+            raise ValueError(f"polygon needs at least 3 points, got {len(cleaned)}")
+        poly = np.array(cleaned, dtype=np.float32)
+        if abs(cv2.contourArea(poly)) < _MIN_POLY_AREA:
+            raise ValueError("polygon has zero area (points are duplicate or on one line)")
+        return poly
+
+    missing = [k for k in ("x1", "y1", "x2", "y2") if k not in z]
+    if missing:
+        raise ValueError(f"needs points (≥3) or a rectangle x1,y1,x2,y2 (missing {', '.join(missing)})")
+    x1, y1 = _to_unit_coord(z["x1"], "x1"), _to_unit_coord(z["y1"], "y1")
+    x2, y2 = _to_unit_coord(z["x2"], "x2"), _to_unit_coord(z["y2"], "y2")
+    if not (x1 < x2 and y1 < y2):
+        raise ValueError(f"rectangle needs x1<x2 and y1<y2 (got {x1:g},{y1:g} → {x2:g},{y2:g})")
+    return None
+
+
+def validate_zones(zones: Any) -> List[str]:
+    """Return a list of errors for a zones payload ([] = valid). Used by POST /zones
+    to reject the whole payload before anything is written to MongoDB."""
+    if not isinstance(zones, list):
+        return [f"'zones' must be a list, got {type(zones).__name__}"]
+    if len(zones) > MAX_ZONES_PER_CAMERA:
+        return [f"too many zones ({len(zones)} > {MAX_ZONES_PER_CAMERA})"]
+    errors = []
+    for i, z in enumerate(zones):
+        try:
+            compile_zone(z)
+        except ValueError as e:
+            errors.append(f"zone[{i}] ({_zone_label(z, i)}): {e}")
+    return errors
+
 class CooldownEngine:
     def __init__(self, name, cfg):
         self.name      = name
@@ -59,6 +156,9 @@ class ZoneManager:
         self.db = db
         self.zones: List[Dict[str, Any]] = []
         self._compiled_polys: List[Optional[np.ndarray]] = []
+        # Last zones list as received (incl. ones skipped as invalid) — compared by
+        # refresh_from_db() so a skipped zone doesn't trigger a reload every 10s.
+        self._raw_zones: List[Dict[str, Any]] = []
         self._auto_furniture: List[Dict[str, Any]] = []
 
         # Register instance for hot-reloads
@@ -161,43 +261,42 @@ class ZoneManager:
         Returns True if zones changed.
         """
         loaded = self._fetch_db_zones()
-        if loaded is None or loaded == self.zones:
+        if loaded is None or loaded == self._raw_zones:
             return False
         self.reload_zones(loaded)
         print(f"[ZoneManager] Zones hot-reloaded from DB for '{self.cam_id}': {len(self.zones)} zone(s)")
         return True
 
     def reload_zones(self, zones_list: List[Dict[str, Any]]) -> None:
-        """Hot-swap active zones in memory safely."""
+        """Hot-swap active zones in memory safely.
+
+        Never raises on bad data: an invalid zone (null / non-numeric / pixel
+        coordinates, <3 points, incomplete rectangle) is skipped with a warning so
+        the camera keeps running with its valid zones. If no valid zone is left,
+        the camera falls back to full-frame detection (fail-open, as with zones: []).
+        """
+        if not isinstance(zones_list, (list, tuple)):
+            logger.warning(f"[ZoneManager] '{self.cam_id}': zones is {type(zones_list).__name__}, not a list — ignored")
+            zones_list = []
+        raw = [self._sanitize_zone_value(dict(z)) for z in zones_list if isinstance(z, dict)]
         new_zones = []
         new_compiled = []
-        for z in zones_list:
-            if not isinstance(z, dict):
+        for i, z_copy in enumerate(raw):
+            try:
+                poly_pts = compile_zone(z_copy)
+            except ValueError as e:
+                logger.warning(f"[ZoneManager] '{self.cam_id}': skipping invalid zone "
+                               f"{_zone_label(z_copy, i)}: {e}")
                 continue
-            z_copy = self._sanitize_zone_value(dict(z))
-            poly_pts = None
-            pts = z_copy.get("points")
-            if (z_copy.get("type") == "polygon" or pts is not None) and pts:
-                cleaned = []
-                if isinstance(pts, (list, tuple)):
-                    for p in pts:
-                        if isinstance(p, dict):
-                            if "x" in p and "y" in p:
-                                cleaned.append([float(p["x"]), float(p["y"])])
-                            elif "X" in p and "Y" in p:
-                                cleaned.append([float(p["X"]), float(p["Y"])])
-                            elif "lng" in p and "lat" in p:
-                                cleaned.append([float(p["lng"]), float(p["lat"])])
-                        elif isinstance(p, (list, tuple)) and len(p) >= 2:
-                            cleaned.append([float(p[0]), float(p[1])])
-                if len(cleaned) >= 3:
-                    poly_pts = np.array(cleaned, dtype=np.float32)
             new_zones.append(z_copy)
             new_compiled.append(poly_pts)
 
-        self.zones = new_zones
+        skipped = len(zones_list) - len(new_zones)
         self._compiled_polys = new_compiled
-        logger.info(f"[ZoneManager] Active zones for '{self.cam_id}': {len(self.zones)}")
+        self.zones = new_zones
+        self._raw_zones = raw
+        logger.info(f"[ZoneManager] Active zones for '{self.cam_id}': {len(self.zones)}"
+                    + (f" ({skipped} invalid skipped)" if skipped else ""))
 
     @staticmethod
     def _is_furniture(z: Dict[str, Any]) -> bool:
