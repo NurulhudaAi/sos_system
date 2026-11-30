@@ -1,0 +1,974 @@
+{
+  "evaluated_at": "2026-11-30T22:28:09.348024",
+  "wall_clock_seconds": 278.6,
+  "total_video_seconds": 2308.1,
+  "false_alarms_per_hour": 4.68,
+  "combined_metrics": {
+    "Fall": {
+      "TP": 9,
+      "FP": 0,
+      "FN": 0,
+      "precision_pct": 100.0,
+      "recall_pct": 100.0,
+      "f1_pct": 100.0
+    },
+    "Hand_SOS": {
+      "TP": 7,
+      "FP": 3,
+      "FN": 1,
+      "precision_pct": 70.0,
+      "recall_pct": 87.5,
+      "f1_pct": 77.8
+    },
+    "Pose_SOS": {
+      "TP": 4,
+      "FP": 0,
+      "FN": 0,
+      "precision_pct": 100.0,
+      "recall_pct": 100.0,
+      "f1_pct": 100.0
+    }
+  },
+  "suite_cctv_7": {
+    "metrics": {
+      "Fall": {
+        "TP": 4,
+        "FP": 0,
+        "FN": 0,
+        "TN": 21
+      },
+      "Pose_SOS": {
+        "TP": 4,
+        "FP": 0,
+        "FN": 0,
+        "TN": 21
+      },
+      "Hand_SOS": {
+        "TP": 5,
+        "FP": 3,
+        "FN": 0,
+        "TN": 21
+      }
+    },
+    "chronology": [
+      {
+        "video": "C1-FL1-Lift.avi",
+        "detector": "Fall",
+        "verdict": "TP",
+        "t": 319.94,
+        "label": "FALL [tid=2] 5deg down=10.0s",
+        "note": "Subject falls and remains on floor"
+      },
+      {
+        "video": "C1-FL1-Lift.avi",
+        "detector": "Fall",
+        "verdict": "TP",
+        "t": 320.32,
+        "label": "FALL [tid=13] 0deg down=10.0s",
+        "note": "Subject falls and remains on floor"
+      },
+      {
+        "video": "C1-FL1-Lift.avi",
+        "detector": "Fall",
+        "verdict": "TP",
+        "t": 324.84,
+        "label": "FALL [tid=12] 30deg down=10.0s",
+        "note": "Subject falls and remains on floor"
+      },
+      {
+        "video": "C1-FL1-Lift.avi",
+        "detector": "Pose_SOS",
+        "verdict": "TP",
+        "t": 139.07,
+        "label": "GESTURE SOS [tid=12] Hands Overhead (V) held=3.5s",
+        "note": "Subject performs Hands Overhead V SOS"
+      },
+      {
+        "video": "C1-FL1-Lift.avi",
+        "detector": "Pose_SOS",
+        "verdict": "TP",
+        "t": 141.58,
+        "label": "GESTURE SOS [tid=11] Hands Overhead (V) held=3.3s",
+        "note": "Subject performs Hands Overhead V SOS"
+      },
+      {
+        "video": "C1-FL1-Lift.avi",
+        "detector": "Pose_SOS",
+        "verdict": "TP",
+        "t": 171.96,
+        "label": "GESTURE SOS [tid=12] Hands Overhead (V) held=3.5s",
+        "note": "Multi-person Hands Overhead V SOS"
+      },
+      {
+        "video": "C1-FL1-Lift.avi",
+        "detector": "Pose_SOS",
+        "verdict": "TP",
+        "t": 178.49,
+        "label": "GESTURE SOS [tid=13] Hands Overhead (V) held=3.3s",
+        "note": "Multi-person Hands Overhead V SOS"
+      },
+      {
+        "video": "C1-FL1-Lift.avi",
+        "detector": "Hand_SOS",
+        "verdict": "TP",
+        "t": 41.42,
+        "label": "HAND SOS [tid=0]",
+        "note": "Actor performs staged Hand SOS in lift lobby"
+      },
+      {
+        "video": "C1-FL1-Lift.avi",
+        "detector": "Hand_SOS",
+        "verdict": "TP",
+        "t": 77.95,
+        "label": "HAND SOS [tid=0]",
+        "note": "Actor performs staged Hand SOS in lift lobby"
+      },
+      {
+        "video": "D1-1st-Floor.mp4",
+        "detector": "Fall",
+        "verdict": "TP",
+        "t": 47.81,
+        "label": "FALL [tid=15] 15deg down=10.0s",
+        "note": "Subject trips and falls on walkway"
+      },
+      {
+        "video": "D1-1st-Floor.mp4",
+        "detector": "Fall",
+        "verdict": "TP",
+        "t": 48.21,
+        "label": "FALL [tid=0] 19deg down=10.0s",
+        "note": "Subject trips and falls on walkway"
+      },
+      {
+        "video": "D1-1st-Floor.mp4",
+        "detector": "Fall",
+        "verdict": "TP",
+        "t": 48.88,
+        "label": "FALL [tid=7] 19deg down=10.0s",
+        "note": "Subject trips and falls on walkway"
+      },
+      {
+        "video": "D1-Carpark.mp4",
+        "detector": "Hand_SOS",
+        "verdict": "TP",
+        "t": 249.51,
+        "label": "HAND SOS [tid=49]",
+        "note": "Actor performs staged Hand SOS in carpark"
+      },
+      {
+        "video": "D1-Carpark.mp4",
+        "detector": "Hand_SOS",
+        "verdict": "TP",
+        "t": 336.55,
+        "label": "HAND SOS [tid=54]",
+        "note": "Actor performs staged Hand SOS in carpark"
+      },
+      {
+        "video": "D1-Stair-FL2 1.mp4",
+        "detector": "Fall",
+        "verdict": "TP",
+        "t": 145.23,
+        "label": "FALL [tid=0] 22deg down=10.0s",
+        "note": "Subject slips and falls on stair landing"
+      },
+      {
+        "video": "D1-Stair-FL2 1.mp4",
+        "detector": "Hand_SOS",
+        "verdict": "TP",
+        "t": 103.9,
+        "label": "HAND SOS [tid=1]",
+        "note": "3 actors perform staged Hand SOS by stair doorway"
+      },
+      {
+        "video": "D1-Stair-FL2 2.mp4",
+        "detector": "Pose_SOS",
+        "verdict": "TP",
+        "t": 24.12,
+        "label": "GESTURE SOS [tid=7] Hands Overhead (V) held=3.3s",
+        "note": "Subject performs Pose SOS on stairs"
+      },
+      {
+        "video": "D1-Stair-FL2 2.mp4",
+        "detector": "Pose_SOS",
+        "verdict": "TP",
+        "t": 115.06,
+        "label": "GESTURE SOS [tid=11] Hands Overhead (V) held=3.4s",
+        "note": "Two actors perform Hands Overhead V SOS by stair doorway"
+      },
+      {
+        "video": "D1-Stair-FL2 2.mp4",
+        "detector": "Pose_SOS",
+        "verdict": "TP",
+        "t": 115.56,
+        "label": "GESTURE SOS [tid=0] Hands Overhead (V) held=3.4s",
+        "note": "Two actors perform Hands Overhead V SOS by stair doorway"
+      },
+      {
+        "video": "D1-Stair-FL2 2.mp4",
+        "detector": "Hand_SOS",
+        "verdict": "FP",
+        "t": 4.02,
+        "label": "HAND SOS [tid=2]",
+        "note": "Unexpected hand SOS alert"
+      },
+      {
+        "video": "D1-Stair-FL2 2.mp4",
+        "detector": "Hand_SOS",
+        "verdict": "FP",
+        "t": 53.51,
+        "label": "HAND SOS [tid=2]",
+        "note": "Unexpected hand SOS alert"
+      },
+      {
+        "video": "E1-Hall 1.mp4",
+        "detector": "Fall",
+        "verdict": "TP",
+        "t": 131.49,
+        "label": "FALL [tid=1] 62deg down=10.3s",
+        "note": "Standing subject collapses on hallway floor"
+      },
+      {
+        "video": "E1-Hall 1.mp4",
+        "detector": "Hand_SOS",
+        "verdict": "FP",
+        "t": 29.14,
+        "label": "HAND SOS [tid=1]",
+        "note": "Unexpected hand SOS alert"
+      }
+    ],
+    "total_duration_s": 1670.8
+  },
+  "suite_labeled_clips": {
+    "metrics": {
+      "Fall_10s_Dispatch": {
+        "TP": 2,
+        "FP": 0,
+        "FN": 3
+      },
+      "Fall_4s_Stage1": {
+        "TP": 5,
+        "FP": 0,
+        "FN": 0
+      },
+      "Hand_SOS": {
+        "TP": 2,
+        "FP": 0,
+        "FN": 1
+      },
+      "Pose_SOS": {
+        "TP": 0,
+        "FP": 0,
+        "FN": 0
+      }
+    },
+    "details": [
+      {
+        "video": "fall1.mp4",
+        "detector": "Fall_10s",
+        "verdict": "TP",
+        "t": 11.28,
+        "note": "FALL [tid=0] 0deg down=10.0s"
+      },
+      {
+        "video": "fall1.mp4",
+        "detector": "Fall_4s_Stage1",
+        "verdict": "TP",
+        "t": 9.4,
+        "note": "angle=0.0"
+      },
+      {
+        "video": "fall2.mp4",
+        "detector": "Fall_10s",
+        "verdict": "FN",
+        "t": 8.0,
+        "note": "Clip dur=15.4s (GT 8.0-15.0s)"
+      },
+      {
+        "video": "fall2.mp4",
+        "detector": "Fall_4s_Stage1",
+        "verdict": "TP",
+        "t": 13.88,
+        "note": "angle=0.0"
+      },
+      {
+        "video": "fall3.mp4",
+        "detector": "Fall_10s",
+        "verdict": "TP",
+        "t": 11.88,
+        "note": "FALL [tid=0] 0deg down=10.0s"
+      },
+      {
+        "video": "fall3.mp4",
+        "detector": "Fall_4s_Stage1",
+        "verdict": "TP",
+        "t": 9.0,
+        "note": "angle=0.0"
+      },
+      {
+        "video": "fall7.m4v",
+        "detector": "Fall_10s",
+        "verdict": "FN",
+        "t": 6.0,
+        "note": "Clip dur=10.68s (GT 6.0-10.0s)"
+      },
+      {
+        "video": "fall7.m4v",
+        "detector": "Fall_4s_Stage1",
+        "verdict": "TP",
+        "t": 9.17,
+        "note": "angle=1.8"
+      },
+      {
+        "video": "fall9.m4v",
+        "detector": "Fall_10s",
+        "verdict": "FN",
+        "t": 13.0,
+        "note": "Clip dur=16.52s (GT 13.0-16.0s)"
+      },
+      {
+        "video": "fall9.m4v",
+        "detector": "Fall_4s_Stage1",
+        "verdict": "TP",
+        "t": 16.12,
+        "note": "angle=8.8"
+      },
+      {
+        "video": "rtsp_hand1.mp4",
+        "detector": "Hand_SOS",
+        "verdict": "TP",
+        "t": 8.43,
+        "note": "HAND SOS [tid=0]"
+      },
+      {
+        "video": "rtsp_hand2.mp4",
+        "detector": "Hand_SOS",
+        "verdict": "TP",
+        "t": 8.9,
+        "note": "HAND SOS [tid=1]"
+      },
+      {
+        "video": "rtsp_hand3.mp4",
+        "detector": "Hand_SOS",
+        "verdict": "FN",
+        "t": 4.0,
+        "note": "MISSED Hand SOS (max_hand_step=1)"
+      }
+    ],
+    "total_duration_s": 637.3
+  },
+  "per_video": {
+    "C1-FL1-Lift.avi": {
+      "video": "C1-FL1-Lift.avi",
+      "duration_s": 425.88,
+      "frames": 3393,
+      "proc_seconds": 190.21,
+      "max_hand_step": 3,
+      "events": [
+        {
+          "video": "C1-FL1-Lift.avi",
+          "timestamp_sec": 41.42,
+          "event_type": "Gesture",
+          "sub_type": "hand_sos",
+          "label": "HAND SOS [tid=0]",
+          "track_id": 0,
+          "confidence": 0.92,
+          "person_confidence": 0.92,
+          "cx": 0.4237,
+          "snapshot": "eval/accuracy_audit_minor_fixes/snapshots/C1-FL1-Lift/hand_sos_tid0_41s.jpg"
+        },
+        {
+          "video": "C1-FL1-Lift.avi",
+          "timestamp_sec": 77.95,
+          "event_type": "Gesture",
+          "sub_type": "hand_sos",
+          "label": "HAND SOS [tid=0]",
+          "track_id": 0,
+          "confidence": 0.92,
+          "person_confidence": 0.92,
+          "cx": 0.4319,
+          "snapshot": "eval/accuracy_audit_minor_fixes/snapshots/C1-FL1-Lift/hand_sos_tid0_77s.jpg"
+        },
+        {
+          "video": "C1-FL1-Lift.avi",
+          "timestamp_sec": 139.07,
+          "event_type": "Gesture",
+          "sub_type": "pose_sos",
+          "gesture_option": "hands_overhead_v",
+          "label": "GESTURE SOS [tid=12] Hands Overhead (V) held=3.5s",
+          "track_id": 12,
+          "confidence": 0.99,
+          "person_confidence": 0.92,
+          "snapshot": "eval/accuracy_audit_minor_fixes/snapshots/C1-FL1-Lift/pose_sos_tid12_139s.jpg"
+        },
+        {
+          "video": "C1-FL1-Lift.avi",
+          "timestamp_sec": 141.58,
+          "event_type": "Gesture",
+          "sub_type": "pose_sos",
+          "gesture_option": "hands_overhead_v",
+          "label": "GESTURE SOS [tid=11] Hands Overhead (V) held=3.3s",
+          "track_id": 11,
+          "confidence": 0.98,
+          "person_confidence": 0.91,
+          "snapshot": "eval/accuracy_audit_minor_fixes/snapshots/C1-FL1-Lift/pose_sos_tid11_141s.jpg"
+        },
+        {
+          "video": "C1-FL1-Lift.avi",
+          "timestamp_sec": 171.96,
+          "event_type": "Gesture",
+          "sub_type": "pose_sos",
+          "gesture_option": "hands_overhead_v",
+          "label": "GESTURE SOS [tid=12] Hands Overhead (V) held=3.5s",
+          "track_id": 12,
+          "confidence": 0.99,
+          "person_confidence": 0.92,
+          "snapshot": "eval/accuracy_audit_minor_fixes/snapshots/C1-FL1-Lift/pose_sos_tid12_171s.jpg"
+        },
+        {
+          "video": "C1-FL1-Lift.avi",
+          "timestamp_sec": 178.49,
+          "event_type": "Gesture",
+          "sub_type": "pose_sos",
+          "gesture_option": "hands_overhead_v",
+          "label": "GESTURE SOS [tid=13] Hands Overhead (V) held=3.3s",
+          "track_id": 13,
+          "confidence": 0.98,
+          "person_confidence": 0.92,
+          "snapshot": "eval/accuracy_audit_minor_fixes/snapshots/C1-FL1-Lift/pose_sos_tid13_178s.jpg"
+        },
+        {
+          "video": "C1-FL1-Lift.avi",
+          "timestamp_sec": 319.94,
+          "event_type": "Fall",
+          "sub_type": "fall",
+          "label": "FALL [tid=2] 5deg down=10.0s",
+          "track_id": 2,
+          "confidence": 0.95,
+          "person_confidence": 0.9,
+          "snapshot": "eval/accuracy_audit_minor_fixes/snapshots/C1-FL1-Lift/fall_tid2_319s.jpg"
+        },
+        {
+          "video": "C1-FL1-Lift.avi",
+          "timestamp_sec": 320.32,
+          "event_type": "Fall",
+          "sub_type": "fall",
+          "label": "FALL [tid=13] 0deg down=10.0s",
+          "track_id": 13,
+          "confidence": 0.99,
+          "person_confidence": 0.81,
+          "snapshot": "eval/accuracy_audit_minor_fixes/snapshots/C1-FL1-Lift/fall_tid13_320s.jpg"
+        },
+        {
+          "video": "C1-FL1-Lift.avi",
+          "timestamp_sec": 324.84,
+          "event_type": "Fall",
+          "sub_type": "fall",
+          "label": "FALL [tid=12] 30deg down=10.0s",
+          "track_id": 12,
+          "confidence": 0.88,
+          "person_confidence": 0.89,
+          "snapshot": "eval/accuracy_audit_minor_fixes/snapshots/C1-FL1-Lift/fall_tid12_324s.jpg"
+        }
+      ],
+      "stage1_falls": [
+        {
+          "video": "C1-FL1-Lift.avi",
+          "timestamp_sec": 317.56,
+          "track_id": 2,
+          "spine_angle": 0.5,
+          "bbox_ratio": 2.35
+        },
+        {
+          "video": "C1-FL1-Lift.avi",
+          "timestamp_sec": 318.31,
+          "track_id": 13,
+          "spine_angle": 0.0,
+          "bbox_ratio": 2.29
+        },
+        {
+          "video": "C1-FL1-Lift.avi",
+          "timestamp_sec": 322.83,
+          "track_id": 12,
+          "spine_angle": 33.9,
+          "bbox_ratio": 0.82
+        }
+      ]
+    },
+    "D1-1st-Floor.mp4": {
+      "video": "D1-1st-Floor.mp4",
+      "duration_s": 89.42,
+      "frames": 1341,
+      "proc_seconds": 18.07,
+      "max_hand_step": 3,
+      "events": [
+        {
+          "video": "D1-1st-Floor.mp4",
+          "timestamp_sec": 47.81,
+          "event_type": "Fall",
+          "sub_type": "fall",
+          "label": "FALL [tid=15] 15deg down=10.0s",
+          "track_id": 15,
+          "confidence": 0.94,
+          "person_confidence": 0.81,
+          "snapshot": "eval/accuracy_audit_minor_fixes/snapshots/D1-1st-Floor/fall_tid15_47s.jpg"
+        },
+        {
+          "video": "D1-1st-Floor.mp4",
+          "timestamp_sec": 48.21,
+          "event_type": "Fall",
+          "sub_type": "fall",
+          "label": "FALL [tid=0] 19deg down=10.0s",
+          "track_id": 0,
+          "confidence": 0.99,
+          "person_confidence": 0.92,
+          "snapshot": "eval/accuracy_audit_minor_fixes/snapshots/D1-1st-Floor/fall_tid0_48s.jpg"
+        },
+        {
+          "video": "D1-1st-Floor.mp4",
+          "timestamp_sec": 48.88,
+          "event_type": "Fall",
+          "sub_type": "fall",
+          "label": "FALL [tid=7] 19deg down=10.0s",
+          "track_id": 7,
+          "confidence": 0.94,
+          "person_confidence": 0.88,
+          "snapshot": "eval/accuracy_audit_minor_fixes/snapshots/D1-1st-Floor/fall_tid7_48s.jpg"
+        }
+      ],
+      "stage1_falls": [
+        {
+          "video": "D1-1st-Floor.mp4",
+          "timestamp_sec": 45.21,
+          "track_id": 0,
+          "spine_angle": 8.2,
+          "bbox_ratio": 2.32
+        },
+        {
+          "video": "D1-1st-Floor.mp4",
+          "timestamp_sec": 45.67,
+          "track_id": 7,
+          "spine_angle": 18.0,
+          "bbox_ratio": 2.04
+        },
+        {
+          "video": "D1-1st-Floor.mp4",
+          "timestamp_sec": 45.81,
+          "track_id": 15,
+          "spine_angle": 11.4,
+          "bbox_ratio": 1.86
+        }
+      ]
+    },
+    "D1-Carpark.mp4": {
+      "video": "D1-Carpark.mp4",
+      "duration_s": 591.98,
+      "frames": 4700,
+      "proc_seconds": 176.14,
+      "max_hand_step": 3,
+      "events": [
+        {
+          "video": "D1-Carpark.mp4",
+          "timestamp_sec": 249.51,
+          "event_type": "Gesture",
+          "sub_type": "hand_sos",
+          "label": "HAND SOS [tid=49]",
+          "track_id": 49,
+          "confidence": 0.9,
+          "person_confidence": 0.87,
+          "cx": 0.468,
+          "snapshot": "eval/accuracy_audit_minor_fixes/snapshots/D1-Carpark/hand_sos_tid49_249s.jpg"
+        },
+        {
+          "video": "D1-Carpark.mp4",
+          "timestamp_sec": 336.55,
+          "event_type": "Gesture",
+          "sub_type": "hand_sos",
+          "label": "HAND SOS [tid=54]",
+          "track_id": 54,
+          "confidence": 0.9,
+          "person_confidence": 0.81,
+          "cx": 0.5289,
+          "snapshot": "eval/accuracy_audit_minor_fixes/snapshots/D1-Carpark/hand_sos_tid54_336s.jpg"
+        }
+      ],
+      "stage1_falls": []
+    },
+    "D1-Stair-FL2 1.mp4": {
+      "video": "D1-Stair-FL2 1.mp4",
+      "duration_s": 204.41,
+      "frames": 1627,
+      "proc_seconds": 96.05,
+      "max_hand_step": 3,
+      "events": [
+        {
+          "video": "D1-Stair-FL2 1.mp4",
+          "timestamp_sec": 103.9,
+          "event_type": "Gesture",
+          "sub_type": "hand_sos",
+          "label": "HAND SOS [tid=1]",
+          "track_id": 1,
+          "confidence": 0.9,
+          "person_confidence": 0.89,
+          "cx": 0.7281,
+          "snapshot": "eval/accuracy_audit_minor_fixes/snapshots/D1-Stair-FL2 1/hand_sos_tid1_103s.jpg"
+        },
+        {
+          "video": "D1-Stair-FL2 1.mp4",
+          "timestamp_sec": 145.23,
+          "event_type": "Fall",
+          "sub_type": "fall",
+          "label": "FALL [tid=0] 22deg down=10.0s",
+          "track_id": 0,
+          "confidence": 0.9,
+          "person_confidence": 0.34,
+          "snapshot": "eval/accuracy_audit_minor_fixes/snapshots/D1-Stair-FL2 1/fall_tid0_145s.jpg"
+        }
+      ],
+      "stage1_falls": [
+        {
+          "video": "D1-Stair-FL2 1.mp4",
+          "timestamp_sec": 143.22,
+          "track_id": 0,
+          "spine_angle": 34.1,
+          "bbox_ratio": 1.14
+        }
+      ]
+    },
+    "D1-Stair-FL2 2.mp4": {
+      "video": "D1-Stair-FL2 2.mp4",
+      "duration_s": 139.05,
+      "frames": 1107,
+      "proc_seconds": 105.92,
+      "max_hand_step": 3,
+      "events": [
+        {
+          "video": "D1-Stair-FL2 2.mp4",
+          "timestamp_sec": 4.02,
+          "event_type": "Gesture",
+          "sub_type": "hand_sos",
+          "label": "HAND SOS [tid=2]",
+          "track_id": 2,
+          "confidence": 0.9,
+          "person_confidence": 0.83,
+          "cx": 0.6225,
+          "snapshot": "eval/accuracy_audit_minor_fixes/snapshots/D1-Stair-FL2 2/hand_sos_tid2_4s.jpg"
+        },
+        {
+          "video": "D1-Stair-FL2 2.mp4",
+          "timestamp_sec": 24.12,
+          "event_type": "Gesture",
+          "sub_type": "pose_sos",
+          "gesture_option": "hands_overhead_v",
+          "label": "GESTURE SOS [tid=7] Hands Overhead (V) held=3.3s",
+          "track_id": 7,
+          "confidence": 0.98,
+          "person_confidence": 0.91,
+          "snapshot": "eval/accuracy_audit_minor_fixes/snapshots/D1-Stair-FL2 2/pose_sos_tid7_24s.jpg"
+        },
+        {
+          "video": "D1-Stair-FL2 2.mp4",
+          "timestamp_sec": 53.51,
+          "event_type": "Gesture",
+          "sub_type": "hand_sos",
+          "label": "HAND SOS [tid=2]",
+          "track_id": 2,
+          "confidence": 0.9,
+          "person_confidence": 0.86,
+          "cx": 0.5879,
+          "snapshot": "eval/accuracy_audit_minor_fixes/snapshots/D1-Stair-FL2 2/hand_sos_tid2_53s.jpg"
+        },
+        {
+          "video": "D1-Stair-FL2 2.mp4",
+          "timestamp_sec": 115.06,
+          "event_type": "Gesture",
+          "sub_type": "pose_sos",
+          "gesture_option": "hands_overhead_v",
+          "label": "GESTURE SOS [tid=11] Hands Overhead (V) held=3.4s",
+          "track_id": 11,
+          "confidence": 0.99,
+          "person_confidence": 0.89,
+          "snapshot": "eval/accuracy_audit_minor_fixes/snapshots/D1-Stair-FL2 2/pose_sos_tid11_115s.jpg"
+        },
+        {
+          "video": "D1-Stair-FL2 2.mp4",
+          "timestamp_sec": 115.56,
+          "event_type": "Gesture",
+          "sub_type": "pose_sos",
+          "gesture_option": "hands_overhead_v",
+          "label": "GESTURE SOS [tid=0] Hands Overhead (V) held=3.4s",
+          "track_id": 0,
+          "confidence": 0.99,
+          "person_confidence": 0.89,
+          "snapshot": "eval/accuracy_audit_minor_fixes/snapshots/D1-Stair-FL2 2/pose_sos_tid0_115s.jpg"
+        }
+      ],
+      "stage1_falls": []
+    },
+    "E1-Hall 1.mp4": {
+      "video": "E1-Hall 1.mp4",
+      "duration_s": 176.07,
+      "frames": 1402,
+      "proc_seconds": 27.33,
+      "max_hand_step": 3,
+      "events": [
+        {
+          "video": "E1-Hall 1.mp4",
+          "timestamp_sec": 29.14,
+          "event_type": "Gesture",
+          "sub_type": "hand_sos",
+          "label": "HAND SOS [tid=1]",
+          "track_id": 1,
+          "confidence": 0.91,
+          "person_confidence": 0.91,
+          "cx": 0.4391,
+          "snapshot": "eval/accuracy_audit_minor_fixes/snapshots/E1-Hall 1/hand_sos_tid1_29s.jpg"
+        },
+        {
+          "video": "E1-Hall 1.mp4",
+          "timestamp_sec": 131.49,
+          "event_type": "Fall",
+          "sub_type": "fall",
+          "label": "FALL [tid=1] 62deg down=10.3s",
+          "track_id": 1,
+          "confidence": 0.83,
+          "person_confidence": 0.26,
+          "snapshot": "eval/accuracy_audit_minor_fixes/snapshots/E1-Hall 1/fall_tid1_131s.jpg"
+        }
+      ],
+      "stage1_falls": [
+        {
+          "video": "E1-Hall 1.mp4",
+          "timestamp_sec": 129.23,
+          "track_id": 1,
+          "spine_angle": 69.7,
+          "bbox_ratio": 0.68
+        }
+      ]
+    },
+    "E1-Hall 2.mp4": {
+      "video": "E1-Hall 2.mp4",
+      "duration_s": 43.94,
+      "frames": 350,
+      "proc_seconds": 6.87,
+      "max_hand_step": 1,
+      "events": [],
+      "stage1_falls": []
+    },
+    "fall1.mp4": {
+      "video": "fall1.mp4",
+      "duration_s": 17.06,
+      "frames": 853,
+      "proc_seconds": 4.26,
+      "max_hand_step": 0,
+      "events": [
+        {
+          "video": "fall1.mp4",
+          "timestamp_sec": 11.28,
+          "event_type": "Fall",
+          "sub_type": "fall",
+          "label": "FALL [tid=0] 0deg down=10.0s",
+          "track_id": 0,
+          "confidence": 0.95,
+          "person_confidence": 0.77,
+          "snapshot": "eval/accuracy_audit_minor_fixes/snapshots/fall1/fall_tid0_11s.jpg"
+        }
+      ],
+      "stage1_falls": [
+        {
+          "video": "fall1.mp4",
+          "timestamp_sec": 9.4,
+          "track_id": 0,
+          "spine_angle": 0.0,
+          "bbox_ratio": 2.03
+        }
+      ]
+    },
+    "fall2.mp4": {
+      "video": "fall2.mp4",
+      "duration_s": 15.4,
+      "frames": 385,
+      "proc_seconds": 2.28,
+      "max_hand_step": 1,
+      "events": [],
+      "stage1_falls": [
+        {
+          "video": "fall2.mp4",
+          "timestamp_sec": 13.88,
+          "track_id": 0,
+          "spine_angle": 0.0,
+          "bbox_ratio": 1.56
+        }
+      ]
+    },
+    "fall3.mp4": {
+      "video": "fall3.mp4",
+      "duration_s": 12.76,
+      "frames": 319,
+      "proc_seconds": 1.4,
+      "max_hand_step": 0,
+      "events": [
+        {
+          "video": "fall3.mp4",
+          "timestamp_sec": 11.88,
+          "event_type": "Fall",
+          "sub_type": "fall",
+          "label": "FALL [tid=0] 0deg down=10.0s",
+          "track_id": 0,
+          "confidence": 0.99,
+          "person_confidence": 0.91,
+          "snapshot": "eval/accuracy_audit_minor_fixes/snapshots/fall3/fall_tid0_11s.jpg"
+        }
+      ],
+      "stage1_falls": [
+        {
+          "video": "fall3.mp4",
+          "timestamp_sec": 9.0,
+          "track_id": 0,
+          "spine_angle": 0.0,
+          "bbox_ratio": 2.25
+        }
+      ]
+    },
+    "fall6.mp4": {
+      "video": "fall6.mp4",
+      "duration_s": 21.12,
+      "frames": 528,
+      "proc_seconds": 7.54,
+      "max_hand_step": 1,
+      "events": [],
+      "stage1_falls": []
+    },
+    "fall7.m4v": {
+      "video": "fall7.m4v",
+      "duration_s": 10.68,
+      "frames": 268,
+      "proc_seconds": 0.85,
+      "max_hand_step": 0,
+      "events": [],
+      "stage1_falls": [
+        {
+          "video": "fall7.m4v",
+          "timestamp_sec": 9.17,
+          "track_id": 0,
+          "spine_angle": 1.8,
+          "bbox_ratio": 2.52
+        }
+      ]
+    },
+    "fall8.m4v": {
+      "video": "fall8.m4v",
+      "duration_s": 32.64,
+      "frames": 817,
+      "proc_seconds": 2.51,
+      "max_hand_step": 0,
+      "events": [],
+      "stage1_falls": []
+    },
+    "fall9.m4v": {
+      "video": "fall9.m4v",
+      "duration_s": 16.52,
+      "frames": 414,
+      "proc_seconds": 1.28,
+      "max_hand_step": 0,
+      "events": [],
+      "stage1_falls": [
+        {
+          "video": "fall9.m4v",
+          "timestamp_sec": 16.12,
+          "track_id": 0,
+          "spine_angle": 8.8,
+          "bbox_ratio": 3.17
+        }
+      ]
+    },
+    "obj_01.avi": {
+      "video": "obj_01.avi",
+      "duration_s": 73.04,
+      "frames": 2189,
+      "proc_seconds": 16.5,
+      "max_hand_step": 1,
+      "events": [],
+      "stage1_falls": []
+    },
+    "obj_02.avi": {
+      "video": "obj_02.avi",
+      "duration_s": 150.03,
+      "frames": 4501,
+      "proc_seconds": 25.69,
+      "max_hand_step": 1,
+      "events": [],
+      "stage1_falls": []
+    },
+    "obj_03.avi": {
+      "video": "obj_03.avi",
+      "duration_s": 110.01,
+      "frames": 3297,
+      "proc_seconds": 19.08,
+      "max_hand_step": 0,
+      "events": [],
+      "stage1_falls": []
+    },
+    "obj_05.avi": {
+      "video": "obj_05.avi",
+      "duration_s": 159.53,
+      "frames": 4781,
+      "proc_seconds": 18.28,
+      "max_hand_step": 0,
+      "events": [],
+      "stage1_falls": []
+    },
+    "rtsp_hand1.mp4": {
+      "video": "rtsp_hand1.mp4",
+      "duration_s": 15.13,
+      "frames": 454,
+      "proc_seconds": 37.5,
+      "max_hand_step": 3,
+      "events": [
+        {
+          "video": "rtsp_hand1.mp4",
+          "timestamp_sec": 8.43,
+          "event_type": "Gesture",
+          "sub_type": "hand_sos",
+          "label": "HAND SOS [tid=0]",
+          "track_id": 0,
+          "confidence": 0.93,
+          "person_confidence": 0.93,
+          "cx": 0.4418,
+          "snapshot": "eval/accuracy_audit_minor_fixes/snapshots/rtsp_hand1/hand_sos_tid0_8s.jpg"
+        }
+      ],
+      "stage1_falls": []
+    },
+    "rtsp_hand2.mp4": {
+      "video": "rtsp_hand2.mp4",
+      "duration_s": 13.37,
+      "frames": 401,
+      "proc_seconds": 21.76,
+      "max_hand_step": 3,
+      "events": [
+        {
+          "video": "rtsp_hand2.mp4",
+          "timestamp_sec": 8.9,
+          "event_type": "Gesture",
+          "sub_type": "hand_sos",
+          "label": "HAND SOS [tid=1]",
+          "track_id": 1,
+          "confidence": 0.9,
+          "person_confidence": 0.78,
+          "cx": 0.7523,
+          "snapshot": "eval/accuracy_audit_minor_fixes/snapshots/rtsp_hand2/hand_sos_tid1_8s.jpg"
+        }
+      ],
+      "stage1_falls": []
+    },
+    "rtsp_hand3.mp4": {
+      "video": "rtsp_hand3.mp4",
+      "duration_s": 11.1,
+      "frames": 333,
+      "proc_seconds": 15.74,
+      "max_hand_step": 1,
+      "events": [],
+      "stage1_falls": []
+    }
+  }
+}

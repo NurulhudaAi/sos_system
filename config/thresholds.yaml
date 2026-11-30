@@ -8,7 +8,6 @@ danger:
   environment_modifier:
     elderly_child: 1
     outdoor_road_work: 1
-  extended_inactivity_seconds: 30
   flags:
   - CARDIAC_SIGNAL
   - HEATSTROKE_RISK
@@ -34,9 +33,9 @@ fall:
   cooldown_seconds: 60
   critical_seconds: 30.0
   furniture_grace_seconds: 1.0   # upright->down next to furniture: on-furniture must last this long before fall timers reset
+  unexplained_lying_seconds: 30.0   # floor lying this long counts as a fall even if the fall itself was not seen (ID switch / restart); 0 disables
+  unexplained_lying_gap_seconds: 2.0
   danger_lying_seconds: 15.0
-  danger_max_seconds: 120.0
-  danger_min_seconds: 3.0
   geometry_angle_thresh: 25.0
   geometry_confirm_seconds: 2.5
   geometry_ratio_thresh: 1.8
@@ -51,13 +50,7 @@ fall:
   fall_hysteresis_factor: 2.0
   spine_angle_thresh: 42.0
   sustain_seconds: 1.0
-  temporal_threshold: 0.4
-  temporal_window: 10
   warning_seconds: 2.0
-fall_warning:
-  cooldown_seconds: 5
-  temporal_threshold: 0.35
-  temporal_window: 10
 general:
   detector_url: http://127.0.0.1:8000
   frame_skip: 1
@@ -71,8 +64,8 @@ general:
     1: standing
     2: sitting
   tracker_max_lost: 30
-  tracker_iou_thresh: 0.3
-  tracker_center_dist_norm: 0.12
+  tracker_iou_thresh: 0.25        # min IoU to match a detection to a track (was ignored before; 0.25 = effective value)
+  tracker_center_dist_norm: 0.12  # max centre distance (fraction of frame diagonal) for the fallback match
 hand_sos:
   cooldown_seconds: 30
   min_detection_confidence: 0.36
@@ -107,10 +100,9 @@ hands_over_head:
   cooldown_seconds: 30            # 30s cooldown
   margin_above_nose: 0.03
   triangle_wrist_max_sep_ratio: 0.40  # Option 1: triangle hands touching/close
-  triangle_elbow_min_ratio: 0.50      # Option 1: elbows flared out to form triangle roof
+  triangle_elbow_min_ratio: 0.80      # Option 1: elbows flared out to form triangle roof (0.80 = value the code always used)
 
 object_guardian:
-  cooldown_seconds: 60
   left_behind_seconds: 15
   min_confidence: 0.25
   theft_seconds: 8

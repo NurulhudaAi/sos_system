@@ -102,6 +102,7 @@ sos_system/
 ├── model_server.py              # FastAPI inference server and REST API
 ├── pipeline.py                  # CooldownEngine, ZoneManager, alert dispatcher
 ├── database.py                  # MongoDB Atlas access (cameras, incidents, zones)
+├── db_outbox.py                 # Durable local queue for DB writes (survives MongoDB outages and restarts)
 ├── tracker.py                   # Hungarian multi-object tracker
 ├── stream_reader.py             # Latest-frame RTSP reader (drops stale frames, reconnects)
 ├── security.py                  # API auth, SSRF guards, snapshot URL signing, secret validation
@@ -176,6 +177,12 @@ Share secrets only through a secure channel (e.g. a password manager), never thr
 ```bash
 docker compose up -d --build
 ```
+
+The containers run as an unprivileged user (UID/GID `1000` by default). On a Linux host, the bind-mounted folders must be writable by that user:
+```bash
+mkdir -p logs alerts && sudo chown -R 1000:1000 logs alerts models
+```
+Or build with your own IDs: `docker compose build --build-arg APP_UID=$(id -u) --build-arg APP_GID=$(id -g)`. The model server API is published on all interfaces by default; set `MODEL_SERVER_BIND=127.0.0.1` in `.env` when only this host or a reverse proxy needs it.
 ```bash
 docker compose logs -f
 ```

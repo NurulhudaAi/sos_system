@@ -330,7 +330,9 @@ def run_video_pipeline(
     sampling_fps = stream_cfg.get("fps", 10)
     tracker_max_lost = int(gen.get("tracker_max_lost", max(15, int(sampling_fps * 1.5))))
 
-    tracker = HungarianTracker(frame_w=W, frame_h=H, max_lost=tracker_max_lost)
+    tracker = HungarianTracker(frame_w=W, frame_h=H, max_lost=tracker_max_lost,
+                               iou_thresh=float(gen.get("tracker_iou_thresh", 0.25)),
+                               max_dist_norm=float(gen.get("tracker_center_dist_norm", 0.12)))
     zones = ZoneManager(cam_id=video_path.stem, db=None)
     spatial_dedup = SpatialAlertDeduplicator(radius_norm=0.12, default_cooldown_sec=30.0)
     fall_d = FallDetector(fall_cfg)
@@ -425,10 +427,10 @@ def run_video_pipeline(
             tracker.update([])
             assigned = []
 
-        if odets:
-            zones.update_auto_furniture(
-                odets, w, h, person_bboxes=[d["bbox"] for d in assigned] if assigned else None
-            )
+        zones.update_auto_furniture(
+            odets, w, h, person_bboxes=[d["bbox"] for d in assigned] if assigned else None,
+            now=frame_ts,
+        )
 
         # Unconditional per-frame track cleanup (mirrors fixed main.py)
         alive = set(tracker.tracks.keys())
@@ -464,6 +466,7 @@ def run_video_pipeline(
             hand_recent_sos.pop(tid, None)
 
         all_bboxes = [d["bbox"] for d in assigned]
+        visible_tids = {int(d["track_id"]) for d in assigned}
 
         for det in assigned:
             bbox = det["bbox"]
@@ -627,7 +630,7 @@ def run_video_pipeline(
                     if (
                         can_emit
                         and not hand_ev.get(tid)
-                        and not spatial_dedup.should_suppress("hand_sos", cx, cy, now_t, cooldown_sec=hand_cooldown)
+                        and not spatial_dedup.should_suppress("hand_sos", cx, cy, now_t, cooldown_sec=hand_cooldown, track_id=tid, visible_tids=visible_tids)
                     ):
                         is_pose_fused = bool(
                             head_res.get("time_held", 0.0) >= 1.0
@@ -669,7 +672,7 @@ def run_video_pipeline(
                     head_res.get("triggered")
                     and can_emit_pose
                     and not hand_recently_emitted
-                    and not spatial_dedup.should_suppress("pose_sos", cx, cy, now_t, cooldown_sec=pose_cooldown)
+                    and not spatial_dedup.should_suppress("pose_sos", cx, cy, now_t, cooldown_sec=pose_cooldown, track_id=tid, visible_tids=visible_tids)
                 ):
                     is_hand_co = bool(hs >= 1 or hand_consec3.get(tid, 0) >= 1)
                     held_s = head_res.get("time_held", 0.0)
@@ -691,6 +694,7 @@ def run_video_pipeline(
                         "snapshot": str(snap_file),
                     })
                     _pose_last_ts[tid] = now_t
+                    head_d.mark_triggered(tid, now_t)
                     if is_hand_co:
                         _hand_last_ts[tid] = now_t
 
@@ -723,7 +727,7 @@ def run_video_pipeline(
                     is_flap = bool(prev_ts is not None and (now_t - prev_ts) < dedup_win)
                     if is_flap or fall_ev.get(tid):
                         fall_ev[tid] = True
-                    elif spatial_dedup.should_suppress("fall", cx, cy, now_t, cooldown_sec=dedup_win):
+                    elif spatial_dedup.should_suppress("fall", cx, cy, now_t, cooldown_sec=dedup_win, track_id=tid, visible_tids=visible_tids):
                         fall_ev[tid] = True
                     else:
                         ev_conf = fr.get("event_confidence") or (0.95 if is_critical else 0.88)

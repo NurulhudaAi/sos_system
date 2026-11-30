@@ -34,6 +34,24 @@ def is_restartable(source: Dict[str, Any]) -> bool:
     return True
 
 
+def source_cam_id(source: Dict[str, Any]) -> str:
+    """Camera id a worker runs with (main.run_source passes this as cam_id)."""
+    if "cam_id" in source:
+        return source.get("cam_id") or ""
+    return source.get("code") or source.get("id") or ""
+
+
+def worker_key(source: Dict[str, Any]) -> str:
+    """Name a worker uses for its heartbeat file and outbox.
+
+    The worker and the supervisor must derive it the same way. They used to
+    differ (worker: cam_id or location; supervisor: id or code or location),
+    so with --dir sources (id="cam_N", cam_id="") the supervisor never saw a
+    heartbeat and killed a healthy worker every hang timeout.
+    """
+    return source_cam_id(source) or source.get("location", "") or "default"
+
+
 def write_heartbeat(path: Path, payload: Dict[str, Any]) -> None:
     try:
         path.parent.mkdir(parents=True, exist_ok=True)

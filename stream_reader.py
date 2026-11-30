@@ -49,8 +49,9 @@ class LatestFrameReader:
         url = self.url
         if isinstance(url, str) and url.startswith("rtsp://"):
             # TCP = no UDP packet-loss smearing; low-delay flags; 5s socket timeout
+            # (`timeout` in microseconds; the old `stimeout` was removed in FFmpeg 5 and silently ignored)
             os.environ["OPENCV_FFMPEG_CAPTURE_OPTIONS"] = (
-                "rtsp_transport;tcp|fflags;nobuffer|flags;low_delay|stimeout;5000000"
+                "rtsp_transport;tcp|fflags;nobuffer|flags;low_delay|timeout;5000000"
             )
             cap = cv2.VideoCapture(url, cv2.CAP_FFMPEG)
         else:

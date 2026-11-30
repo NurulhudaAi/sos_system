@@ -149,6 +149,15 @@ class ZoneManager:
       2. Rectangles: {"name": "room", "x1": 0.1, "y1": 0.2, "x2": 0.8, "y2": 0.9, "detectors": ["hand_sos"]}
     """
     FURNITURE_COCO_CLASSES = {"bench", "chair", "couch", "bed", "dining table", "sofa"}
+    # Only these can hold a person lying down. A lying person whose hips fall
+    # inside a chair or table box is on the floor next to / under it, so those
+    # classes must not suppress a fall.
+    LIE_ON_FURNITURE_CLASSES = {"bench", "couch", "bed", "sofa"}
+    # An auto-detected zone needs this many detections before it is trusted...
+    AUTO_FURNITURE_MIN_HITS = 3
+    # ...and is forgotten after this long without being detected while its
+    # area is visible (moved chair, one-off misdetection).
+    AUTO_FURNITURE_TTL_S = 300.0
 
     def __init__(self, path: Optional[str] = None, cam_id: str = "default", db=None):
         self.cam_id = str(cam_id)
@@ -319,12 +328,19 @@ class ZoneManager:
         w: int,
         h: int,
         person_bboxes: Optional[List[List[float]]] = None,
+        now: Optional[float] = None,
     ) -> None:
-        """Automatically accumulate persistent furniture bounding boxes from YOLO object detections."""
-        if not odets or w <= 0 or h <= 0:
+        """Automatically accumulate persistent furniture bounding boxes from YOLO object detections.
+
+        `now` should be the frame timestamp (video time for files) so expiry
+        follows the footage, not processing speed. Zones expire after
+        AUTO_FURNITURE_TTL_S without a detection, except while a person
+        overlaps them (furniture hidden under someone lying on it is still there).
+        """
+        if w <= 0 or h <= 0:
             return
-        now = time.time()
-        for od in odets:
+        now = time.time() if now is None else float(now)
+        for od in (odets or []):
             cls_name = str(od.get("class_name") or od.get("label") or od.get("name") or "").lower().strip()
             if cls_name not in self.FURNITURE_COCO_CLASSES:
                 continue
@@ -391,6 +407,24 @@ class ZoneManager:
                     "last_seen": now,
                 })
 
+        # Occluded by a person -> still present; otherwise expire stale zones.
+        if person_bboxes and self._auto_furniture:
+            for fz in self._auto_furniture:
+                fx1, fy1, fx2, fy2 = fz["x1"] * w, fz["y1"] * h, fz["x2"] * w, fz["y2"] * h
+                f_area = max(1e-6, (fx2 - fx1) * (fy2 - fy1))
+                for pb in person_bboxes:
+                    if not pb or len(pb) < 4:
+                        continue
+                    px1, py1, px2, py2 = [float(v) for v in pb[:4]]
+                    inter = max(0.0, min(fx2, px2) - max(fx1, px1)) * max(0.0, min(fy2, py2) - max(fy1, py1))
+                    if inter / f_area >= 0.20:
+                        fz["last_seen"] = max(fz.get("last_seen", now), now)
+                        break
+        self._auto_furniture = [
+            fz for fz in self._auto_furniture
+            if (now - fz.get("last_seen", now)) <= self.AUTO_FURNITURE_TTL_S
+        ]
+
     def furniture_at(self, kps, bbox, w: int, h: int) -> Optional[str]:
         """Return the furniture zone name if the person's body anchor lies inside one.
 
@@ -417,7 +451,8 @@ class ZoneManager:
             if self._is_furniture(z) and self._point_in(i, z, nx, ny):
                 return z.get("name") or f"furniture-{i+1}"
         for fz in self._auto_furniture:
-            if fz.get("hits", 0) >= 2:
+            if (fz.get("hits", 0) >= self.AUTO_FURNITURE_MIN_HITS
+                    and fz.get("class_name", "") in self.LIE_ON_FURNITURE_CLASSES):
                 fw = max(1e-4, fz["x2"] - fz["x1"])
                 fh = max(1e-4, fz["y2"] - fz["y1"])
                 pad_x = 0.04 * fw
@@ -614,6 +649,64 @@ class FallSceneVerifier:
             if (y2 >= 0.965 * h or y1 >= 0.72 * h) and angle >= 40.0 and ratio < 1.35:
                 return False
         return True
+
+RELINK_RADIUS_NORM = 0.18       # max centre distance for re-linking a lost fall incident
+RELINK_FIRST_SEEN_SLACK_S = 0.5 # tracker may spawn the new ID a moment before the old one is last seen
+RECOVERY_MIN_SPINE_ANGLE = 60.0 # upright torso required for auto-recovery
+RECOVERY_MIN_SECONDS = 2.0      # continuous upright time before an incident is auto-resolved
+
+
+def _is_lying_result(fr: Dict[str, Any]) -> bool:
+    angle = fr.get("spine_angle")
+    ratio = fr.get("bbox_ratio")
+    return bool(
+        fr.get("is_down") or fr.get("is_fallen") or fr.get("danger_lying")
+        or (angle is not None and float(angle) < 45.0)
+        or (ratio is not None and float(ratio) >= 1.0)
+    )
+
+
+def can_relink_lost_fall(
+    lost_alert: Dict[str, Any], cx: float, cy: float, track_first_seen_ts: Optional[float], fr: Dict[str, Any],
+) -> bool:
+    """Decide whether a track may take over a fall incident whose track was lost.
+
+    Re-linking used to accept ANY track near the victim's last position. A
+    helper kneeling over the victim (hiding them, so the victim's track drops)
+    was re-linked, and their crouching then auto-resolved the incident while
+    the victim was still on the floor. Now the track must:
+      * be near the last position,
+      * have first appeared only after the victim was last seen (a person who
+        was already in the scene is someone else), and
+      * be lying / down right now (the victim, not a standing bystander).
+    A victim who reappears already standing is not re-linked; the incident
+    then goes to Unknown for an operator to check, which is the safe outcome.
+    """
+    last_cx, last_cy = lost_alert.get("last_cx"), lost_alert.get("last_cy")
+    if last_cx is None or last_cy is None:
+        return False
+    if ((cx - last_cx) ** 2 + (cy - last_cy) ** 2) ** 0.5 > RELINK_RADIUS_NORM:
+        return False
+    last_seen = lost_alert.get("last_seen_ts")
+    if last_seen is not None and track_first_seen_ts is not None:
+        if track_first_seen_ts < float(last_seen) - RELINK_FIRST_SEEN_SLACK_S:
+            return False
+    return _is_lying_result(fr)
+
+
+def is_recovered_posture(fr: Dict[str, Any]) -> bool:
+    """True only for a genuinely upright person (sitting or crouching is not recovery).
+
+    Auto-recovery previously counted sitting and crouching as "standing", so a
+    victim who sat up, or a helper crouching next to them, resolved the
+    incident as Recovered.
+    """
+    if fr.get("is_down") or fr.get("is_fallen") or fr.get("danger_lying"):
+        return False
+    if fr.get("is_sitting") or fr.get("is_crouching") or fr.get("is_seated_resting"):
+        return False
+    return float(fr.get("spine_angle", 0) or 0) >= RECOVERY_MIN_SPINE_ANGLE
+
 
 class AlertDispatcher:
     LABELS = {

@@ -74,7 +74,21 @@ except Exception:
     pass
 from security import (check_api_key, cors_origins, is_allowed_frame_source,
                       safe_child_path, mask_url, expected_api_key, is_production,
-                      verify_snapshot_access)
+                      snapshot_protection_enabled, verify_snapshot_access)
+
+_ENV_LOADED = False
+
+
+def _ensure_env_loaded() -> None:
+    """Load and validate .env once per process (was re-run on every DB request,
+    re-printing the config and able to create a default .env in the container)."""
+    global _ENV_LOADED
+    if _ENV_LOADED:
+        return
+    from config.env_manager import init_env
+    init_env(require_edit=False)
+    _ENV_LOADED = True
+
 
 MAX_UPLOAD_BYTES = int(os.getenv("MAX_UPLOAD_BYTES", str(10 * 1024 * 1024)))
 
@@ -135,6 +149,8 @@ if not expected_api_key():
         "[SECURITY] AI_SERVICE_KEY not set — model server API is UNAUTHENTICATED")
     if is_production():
         print("[SECURITY] [WARN] APP_ENV=production but AI_SERVICE_KEY is not set — API is open!")
+if is_production() and not snapshot_protection_enabled():
+    print("[SECURITY] [WARN] PROTECT_SNAPSHOTS=false in production — emergency snapshots are publicly downloadable!")
 ROOT = Path(__file__).resolve().parent
 SNAPSHOT_ROOT = ROOT / "logs" / "snapshots"
 cfg = yaml.safe_load((ROOT/"config/thresholds.yaml").read_text())
@@ -605,11 +621,12 @@ def detect_all(image: UploadFile = File(...)):
 async def get_snapshot(
     filename: str,
     sig: Optional[str] = Query(None),
+    exp: Optional[int] = Query(None),
     x_api_key: Optional[str] = Header(None),
 ):
     """Serve snapshot files from logs/snapshots directory."""
     filename = filename.strip('{}')
-    if not verify_snapshot_access(filename, sig=sig, api_key=x_api_key):
+    if not verify_snapshot_access(filename, sig=sig, api_key=x_api_key, exp=exp):
         raise HTTPException(status_code=401, detail="Unauthorized snapshot access")
     snapshot_path = safe_child_path(SNAPSHOT_ROOT, filename)  # [PROD] resolve() + containment
     if snapshot_path is None:
@@ -622,13 +639,14 @@ async def get_snapshot(
 async def get_hand_snapshot(
     filename: str,
     sig: Optional[str] = Query(None),
+    exp: Optional[int] = Query(None),
     x_api_key: Optional[str] = Header(None),
 ):
     """Serve hand SOS detection snapshot files."""
     filename = filename.strip('{}')
     if not filename.startswith('hand_sos_'):
         raise HTTPException(status_code=400, detail="Invalid hand SOS snapshot filename")
-    if not verify_snapshot_access(filename, sig=sig, api_key=x_api_key):
+    if not verify_snapshot_access(filename, sig=sig, api_key=x_api_key, exp=exp):
         raise HTTPException(status_code=401, detail="Unauthorized snapshot access")
     snapshot_path = safe_child_path(SNAPSHOT_ROOT, filename)  # [PROD] resolve() + containment
     if snapshot_path is None:
@@ -708,8 +726,7 @@ def get_camera_frame(cam_id: str, source: Optional[str] = None):
         # 2. Check MongoDB cctv_cameras (with AES-256-GCM decryption support)
         if not input_source:
             try:
-                from config.env_manager import init_env
-                init_env(require_edit=False)
+                _ensure_env_loaded()
                 import database as db
                 database = db._get_db()
                 cam = database["cctv_cameras"].find_one(db._camera_match_query(cam_id))
@@ -753,7 +770,7 @@ def get_camera_frame(cam_id: str, source: Optional[str] = None):
 
     if str(input_source).startswith(("rtsp://", "rtsps://")):
         os.environ["OPENCV_FFMPEG_CAPTURE_OPTIONS"] = (
-            "rtsp_transport;tcp|fflags;nobuffer|flags;low_delay|stimeout;5000000"
+            "rtsp_transport;tcp|fflags;nobuffer|flags;low_delay|timeout;5000000"
         )
         cap = cv2.VideoCapture(str(input_source), cv2.CAP_FFMPEG)
     else:
@@ -791,8 +808,7 @@ async def get_camera_zones(cam_id: str):
         return {"cam_id": cam_id, "zones": safe_mem, "source": "memory"}
 
     try:
-        from config.env_manager import init_env
-        init_env(require_edit=False)
+        _ensure_env_loaded()
         import database as db
         db_zones = db.find_camera_zones(cam_id)
         if db_zones is not None:
@@ -841,8 +857,7 @@ async def save_camera_zones(cam_id: str, payload: Any = Body(...)):
     # Persist to MongoDB
     saved_in_db = False
     try:
-        from config.env_manager import init_env
-        init_env(require_edit=False)
+        _ensure_env_loaded()
         import database as db
         saved_in_db = db.update_camera_zones(cam_id, zones)
     except Exception as e:
@@ -867,6 +882,10 @@ if __name__=='__main__':
     # port8000
     # [PROD] Was hard-coded to 127.0.0.1 → unreachable from the pipeline container
     # in docker-compose (healthcheck still passed because it curls localhost).
-    _host = os.getenv("MODEL_SERVER_HOST", "0.0.0.0")
+    # Without an API key every endpoint is open, so only listen on loopback
+    # unless MODEL_SERVER_HOST is set explicitly (docker-compose sets 0.0.0.0).
+    _host = os.getenv("MODEL_SERVER_HOST", "").strip() or ("0.0.0.0" if expected_api_key() else "127.0.0.1")
+    if _host not in ("127.0.0.1", "localhost", "::1") and not expected_api_key():
+        print(f"[SECURITY] [WARN] Listening on {_host} without AI_SERVICE_KEY — anyone on the network can use the API")
     _port = int(os.getenv("MODEL_SERVER_PORT", "8000"))
     uvicorn.run(app, host=_host, port=_port, log_level='info')

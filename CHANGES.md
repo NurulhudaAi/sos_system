@@ -1,3 +1,57 @@
+# Minor Fixes — 2026-11-30
+
+Last batch of the production readiness review (same PR #16).
+
+| Area | File(s) | Change |
+|---|---|---|
+| Security | `database.py`, `.env.example` | MongoDB TLS certificates are always verified (certifi CA bundle). `MONGODB_TLS_INSECURE=1` is a dev-only opt-in, ignored in production. Verified against Atlas with verification on. |
+| Data | `database.py`, `scripts/migrate_incident_ttl.py` | Retention TTL on `resolvedAt` / `closedAt` (`INCIDENT_RETENTION_DAYS`) instead of `createdAt`, so unfinished incidents are never deleted. `insert_incident` upserts on `event_uuid` (the live index is not unique; outbox retries could duplicate). |
+| Security | `model_server.py`, `config/env_manager.py` | Without `AI_SERVICE_KEY` and an explicit `MODEL_SERVER_HOST`, the model server binds `127.0.0.1`. `.env` is loaded once per process; secrets print as `*** (set, N chars)`. |
+| Reliability | `stream_reader.py`, `model_server.py` | RTSP uses FFmpeg's `timeout` option. `stimeout` was removed in FFmpeg 5 and silently ignored: an unreachable camera blocked 30 s; now 5 s (measured). |
+| Reliability | `help_request_dispatcher.py`, `main.py` | Queued help requests are journaled to `logs/help_requests.<camera>.db` and replayed after a worker restart (up to `HELP_WEBHOOK_REPLAY_MAX_AGE_S`, 1 h). |
+| Config | `tracker.py`, `detectors/hands_over_head_detector.py`, `config/thresholds.yaml` | `tracker_iou_thresh`, `tracker_center_dist_norm` and `triangle_*_ratio` now take effect (yaml set to the values the code already used). Removed keys nothing read. |
+| Tests | `tests/test_minor_fixes.py` | +10 tests (127 total). Accuracy benchmark unchanged (`eval/accuracy_audit_minor_fixes`: Fall 9/9, Pose SOS 4/4, Hand SOS 7 TP / 3 FP / 1 FN, 4.68 false alarms/hour). |
+
+> ⚠️ Action needed: the live `createdAt_1` TTL index keeps deleting all incidents after 30 days until it is dropped. Review with the backend team, then run `python3 scripts/migrate_incident_ttl.py --apply`.
+
+---
+
+# High & Medium Risk Fixes — 2026-11-30
+
+Follow-up to the production blockers below (same PR #16).
+
+| Severity | File(s) | Change |
+|---|---|---|
+| **High** | `pipeline.py`, `main.py` | Lost fall incidents are re-linked only to a track that appeared after the victim was last seen **and** is lying down. A helper kneeling over the victim used to inherit the incident. |
+| **High** | `pipeline.py`, `main.py` | Auto-recovery needs an upright torso (≥ 60°) held for 2 s; sitting or crouching no longer resolves an incident as Recovered. |
+| **High** | `pipeline.py`, `main.py`, `eval/benchmark_accuracy.py` | Auto-detected furniture needs 3 detections, expires after 5 min unseen (kept while a person covers it), follows frame time, and only bench / couch / bed mark someone as resting. A person lying in a chair or table box is on the floor. |
+| **High** | `security.py`, `model_server.py`, `.env.example` | Snapshots are protected by default in production (`PROTECT_SNAPSHOTS` unset = on). Optional `SNAPSHOT_URL_TTL_SECONDS` (signed `exp`) and `SNAPSHOT_SIGNING_KEY`. Startup warning when production runs unprotected. |
+| **Medium** | `main.py` | A one-frame "not fallen" flicker no longer opens a second incident while the track's first incident is still open. |
+| **Medium** | `detectors/hands_over_head_detector.py`, `main.py` | Pose SOS cooldown starts only when an alert is actually sent (`mark_triggered()`); a dropped trigger no longer silences the gesture for 30 s. |
+| **Medium** | `help_request_dispatcher.py`, `.env.example` | Webhook queue bounded (`HELP_WEBHOOK_MAX_PENDING`, 200; overflow logged as `DROPPED`), 4 sender threads, no retries on permanent 4xx, optional HMAC body signature (`HELP_WEBHOOK_SECRET` → `X-SOS-Timestamp` / `X-SOS-Signature`). |
+| **Medium** | `requirements.txt`, `Dockerfile`, `docker-compose.yml`, `README.md` | Dependencies pinned to the versions verified in the production image (pip-audit: no known vulnerabilities). Containers run as UID 1000 (`APP_UID` / `APP_GID` build args), compilers removed after install, log rotation and `init`, port binds configurable (`MODEL_SERVER_BIND`, `PIPELINE_BIND`; pipeline defaults to loopback). Verified: image builds, runs as `app`, model server healthy with read-only `models/`. |
+| **Medium** | `.github/workflows/ci.yml` | CI now runs the unit tests, `pip-audit`, and gitleaks on PR commits. |
+| **Tests** | `tests/test_high_risk_fixes.py`, `tests/test_medium_risk_fixes.py` | +22 tests (117 total). Accuracy benchmark unchanged after each batch (`eval/accuracy_audit_high_risk_fixes`, `eval/accuracy_audit_medium_risk_fixes`). |
+
+> ⚠️ Linux hosts: bind-mounted `logs/ alerts/ models/` must be writable by UID 1000 (`sudo chown -R 1000:1000 logs alerts models`) or build with `--build-arg APP_UID=$(id -u)`.
+
+---
+
+# Production Blockers: Missed Alerts & Database Outages — 2026-11-30
+
+| Severity | File(s) | Change |
+|---|---|---|
+| **Critical** | `detectors/fall_detector.py`, `config/thresholds.yaml` | New `fall.unexplained_lying_seconds` (default `30`). A track first seen already lying down had no fall evidence (never seen standing, no velocity spike), so `is_fallen` / `is_critical` were forced off forever. A victim whose track ID switched mid-fall, or who was on the floor when a worker restarted, was never alerted. Lying on the floor (not on furniture) this long now counts as evidence; short detection gaps (`unexplained_lying_gap_seconds`, 2 s) do not reset the timer. Set to `0` for the old behaviour. |
+| **Critical** | `tracker.py`, `main.py`, `eval/benchmark_accuracy.py` | `SpatialAlertDeduplicator` now knows track IDs. Before, any recent alert within 0.12 of the frame silenced the next one for 60 s and latched `fall_ev`, so a second person collapsing next to the first was never alerted. An earlier alert from a different track that is still visible now only suppresses near-identical positions (duplicate boxes); re-acquired tracks are still suppressed. |
+| **High** | `db_outbox.py` (new), `database.py`, `main.py`, `.env.example` | Camera workers no longer call MongoDB synchronously. Incident inserts, resolves, unknown/notes updates and object events go to a per-camera SQLite outbox (`SOS_DB_PATH` → `logs/sos_events.<camera>.db`) and a background thread delivers them in FIFO order, retrying with backoff during outages and after restarts (bounded at 5,000 rows). Heartbeat, zone and signal-config reads are skipped while the database is down. Mongo timeouts are now 3 s (`MONGODB_*_TIMEOUT_MS`). Before, each write could block the frame loop for 10 s and a failed incident insert was lost. |
+| **High** | `database.py`, `main.py` | `--from-db` saves the last good camera list to `logs/camera_cache.json` (stream URLs AES-GCM encrypted with `RTSP_SECRET`) and starts from it when MongoDB is unreachable at startup, instead of starting zero cameras. |
+| **High** | `supervisor.py`, `main.py` | Worker and supervisor now share `worker_key()` for heartbeat file names. They differed for `--dir` sources (`cam_N` vs. location), so the supervisor killed healthy workers every 180 s. |
+| **Tests** | `tests/test_fall_unexplained_lying.py`, `tests/test_production_blockers.py` | +27 tests (95 total). Accuracy benchmark (`eval/accuracy_audit_production_blockers`) is unchanged: Fall 9/9, Pose SOS 4/4, Hand SOS 7 TP / 3 FP / 1 FN, 4.68 false alarms/hour. |
+
+> ⚠️ Still open: rotate the camera / NVR credentials that remain in the public git history, and reduce Hand SOS false positives (all 3 false alarms in the benchmark).
+
+---
+
 # Security, Reliability & Accuracy Fixes — 2026-11-30
 
 Pull requests #11–#14.
