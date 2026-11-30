@@ -101,12 +101,21 @@ def _get_client() -> MongoClient:
             minPoolSize=0,
         )
         if use_tls:
-            _tls_allow_invalid = (app_env != "production")
-            if _tls_allow_invalid:
-                logger.warning("tlsAllowInvalidCertificates=True (dev mode). "
-                               "Set APP_ENV=production to disable.")
             kwargs["tls"] = True
-            kwargs["tlsAllowInvalidCertificates"] = _tls_allow_invalid
+            # Certificates are always verified. Some local Python builds (e.g.
+            # python.org on macOS) ship without a CA bundle, which is why dev
+            # mode used to skip verification; certifi's bundle fixes that.
+            try:
+                import certifi
+                kwargs["tlsCAFile"] = certifi.where()
+            except Exception:
+                pass
+            insecure = os.getenv("MONGODB_TLS_INSECURE", "").strip().lower() in ("1", "true", "yes")
+            if insecure and app_env != "production":
+                logger.warning("MONGODB_TLS_INSECURE=1: TLS certificates are NOT verified (dev only).")
+                kwargs["tlsAllowInvalidCertificates"] = True
+            elif insecure:
+                logger.error("MONGODB_TLS_INSECURE is ignored in production; certificates are verified.")
 
         _local.client = MongoClient(uri, **kwargs)
         _local.uri = uri
@@ -153,16 +162,26 @@ def _create_indexes(db):
         col = db[INCIDENTS_COLLECTION]
 
         # PRD indexes
-        col.create_index("event_uuid", unique=True, sparse=True)
+        try:
+            col.create_index("event_uuid", unique=True, sparse=True)
+        except Exception:
+            pass  # a non-unique event_uuid index may already exist; inserts are idempotent anyway
         col.create_index([("zone", 1), ("detectionType", 1), ("timestamp", 1)])
         col.create_index([("state", 1), ("createdAt", -1)])
         col.create_index([("severity", 1), ("state", 1)])
         col.create_index([("createdAt", -1)])
         col.create_index([("escalationLevel", 1)])
-        try:
-            col.create_index([("createdAt", 1)], expireAfterSeconds=2592000)  # TTL 30 days
-        except Exception:
-            pass  # index may already exist
+        # Retention: only incidents that are finished expire. A TTL on
+        # createdAt deleted open / escalated / in-progress incidents after 30
+        # days too. Documents without these fields (still open) never expire.
+        # NOTE: an existing `createdAt_1` TTL index keeps deleting everything
+        # until it is dropped: scripts/migrate_incident_ttl.py --apply
+        retention_s = int(float(os.getenv("INCIDENT_RETENTION_DAYS", "30")) * 86400)
+        for field in ("resolvedAt", "closedAt"):
+            try:
+                col.create_index([(field, 1)], expireAfterSeconds=retention_s, name=f"{field}_retention_ttl")
+            except Exception as e:
+                logger.warning(f"TTL index on {field} not created: {e}")
 
         # Other collections
         db.object_events.create_index([("created_at", -1)])
@@ -309,7 +328,11 @@ def insert_incident(
     }
 
     try:
-        db[INCIDENTS_COLLECTION].insert_one(doc)
+        # Idempotent: the outbox may retry an insert whose acknowledgement was
+        # lost, and the live event_uuid index is not unique.
+        db[INCIDENTS_COLLECTION].update_one(
+            {"event_uuid": event_uuid}, {"$setOnInsert": doc}, upsert=True
+        )
         logger.info(
             f"Incident inserted: {event_uuid} | "
             f"{detection_type} | {zone} | {severity}"
