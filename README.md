@@ -102,6 +102,7 @@ sos_system/
 ├── model_server.py              # FastAPI inference server and REST API
 ├── pipeline.py                  # CooldownEngine, ZoneManager, alert dispatcher
 ├── database.py                  # MongoDB Atlas access (cameras, incidents, zones)
+├── db_outbox.py                 # Durable local queue for DB writes (survives MongoDB outages and restarts)
 ├── tracker.py                   # Hungarian multi-object tracker
 ├── stream_reader.py             # Latest-frame RTSP reader (drops stale frames, reconnects)
 ├── security.py                  # API auth, SSRF guards, snapshot URL signing, secret validation
