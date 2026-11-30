@@ -1,3 +1,21 @@
+# Minor Fixes — 2026-11-30
+
+Last batch of the production readiness review (same PR #16).
+
+| Area | File(s) | Change |
+|---|---|---|
+| Security | `database.py`, `.env.example` | MongoDB TLS certificates are always verified (certifi CA bundle). `MONGODB_TLS_INSECURE=1` is a dev-only opt-in, ignored in production. Verified against Atlas with verification on. |
+| Data | `database.py`, `scripts/migrate_incident_ttl.py` | Retention TTL on `resolvedAt` / `closedAt` (`INCIDENT_RETENTION_DAYS`) instead of `createdAt`, so unfinished incidents are never deleted. `insert_incident` upserts on `event_uuid` (the live index is not unique; outbox retries could duplicate). |
+| Security | `model_server.py`, `config/env_manager.py` | Without `AI_SERVICE_KEY` and an explicit `MODEL_SERVER_HOST`, the model server binds `127.0.0.1`. `.env` is loaded once per process; secrets print as `*** (set, N chars)`. |
+| Reliability | `stream_reader.py`, `model_server.py` | RTSP uses FFmpeg's `timeout` option. `stimeout` was removed in FFmpeg 5 and silently ignored: an unreachable camera blocked 30 s; now 5 s (measured). |
+| Reliability | `help_request_dispatcher.py`, `main.py` | Queued help requests are journaled to `logs/help_requests.<camera>.db` and replayed after a worker restart (up to `HELP_WEBHOOK_REPLAY_MAX_AGE_S`, 1 h). |
+| Config | `tracker.py`, `detectors/hands_over_head_detector.py`, `config/thresholds.yaml` | `tracker_iou_thresh`, `tracker_center_dist_norm` and `triangle_*_ratio` now take effect (yaml set to the values the code already used). Removed keys nothing read. |
+| Tests | `tests/test_minor_fixes.py` | +10 tests (127 total). Accuracy benchmark unchanged (`eval/accuracy_audit_minor_fixes`: Fall 9/9, Pose SOS 4/4, Hand SOS 7 TP / 3 FP / 1 FN, 4.68 false alarms/hour). |
+
+> ⚠️ Action needed: the live `createdAt_1` TTL index keeps deleting all incidents after 30 days until it is dropped. Review with the backend team, then run `python3 scripts/migrate_incident_ttl.py --apply`.
+
+---
+
 # High & Medium Risk Fixes — 2026-11-30
 
 Follow-up to the production blockers below (same PR #16).
