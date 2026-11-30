@@ -38,7 +38,15 @@ import cv2
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
+# Camera URLs (with credentials) live in the gitignored .env, never in code.
+try:
+    from dotenv import load_dotenv
+    load_dotenv(ROOT / ".env")
+except ImportError:
+    print("⚠️  ไม่มี python-dotenv ติดตั้ง — .env จะไม่ถูกโหลด (pip install python-dotenv)")
+
 from stream_reader import LatestFrameReader
+from security import mask_url  # hide user:password in stream URLs before logging/saving
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
 logger = logging.getLogger("recorder")
@@ -274,10 +282,10 @@ def start_recorder(source: str, port: int = 8082, max_minutes: int = 60):
     w, h = 1920, 1080
 
     if is_rtsp:
-        logger.info(f"Connecting to RTSP Stream: {source[:45]}...")
+        logger.info(f"Connecting to RTSP Stream: {mask_url(source)}")
         reader = LatestFrameReader(source, name="dorm_recorder")
         if not reader.start():
-            logger.error(f"❌ Failed to start stream from {source}")
+            logger.error(f"❌ Failed to start stream from {mask_url(source)}")
             return
         # Fetch one sample frame to detect geometry
         for _ in range(30):
@@ -290,7 +298,7 @@ def start_recorder(source: str, port: int = 8082, max_minutes: int = 60):
         src = int(source) if source.isdigit() else source
         cap = cv2.VideoCapture(src)
         if not cap.isOpened():
-            logger.error(f"❌ Failed to open video source: {src}")
+            logger.error(f"❌ Failed to open video source: {mask_url(str(src))}")
             return
         w = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH) or 1920)
         h = int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT) or 1080)
@@ -365,7 +373,7 @@ def start_recorder(source: str, port: int = 8082, max_minutes: int = 60):
         dataset_meta = {
             "session_id": f"dorm_{timestamp_str}",
             "created_at": datetime.now(timezone.utc).isoformat(),
-            "source": source,
+            "source": mask_url(source),  # labels JSON may be committed — never store credentials
             "duration_seconds": round(final_elapsed, 2),
             "frame_count": frame_count,
             "fps": round(frame_count / max(1e-3, final_elapsed), 2),
@@ -388,10 +396,12 @@ def start_recorder(source: str, port: int = 8082, max_minutes: int = 60):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Record live camera session with real-time ground truth labels")
     parser.add_argument("--source", "-s", type=str,
-                        default="rtsp://mfustream:mediamfu2025@172.28.107.86:554/cam/realmonitor?channel=1&subtype=0",
-                        help="Camera RTSP stream or device index")
+                        default=os.getenv("DORM_RTSP_URL") or os.getenv("RTSP_URL"),
+                        help="Camera RTSP stream or device index (default: env DORM_RTSP_URL / RTSP_URL from .env)")
     parser.add_argument("--port", "-p", type=int, default=8082, help="Web UI port (default 8082)")
     parser.add_argument("--max-minutes", "-m", type=int, default=60, help="Maximum recording duration in minutes")
     args = parser.parse_args()
+    if not args.source:
+        parser.error("ต้องระบุ --source หรือตั้ง DORM_RTSP_URL / RTSP_URL ใน .env")
 
     start_recorder(source=args.source, port=args.port, max_minutes=args.max_minutes)
