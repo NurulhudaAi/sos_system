@@ -48,7 +48,6 @@ class ObjectGuardian:
         self.track_iou_threshold = float(cfg.get("track_iou_threshold", 0.15))
         self.track_max_missed   = int(cfg.get("track_max_missed", 15))
         self.missing_confirm_frames = int(cfg.get("missing_confirm_frames", 3))
-        self.cooldown_seconds   = float(cfg.get("cooldown_seconds", 60))
 
         # Classes to ignore — static furniture that triggers false alerts
         _default_ignore = {

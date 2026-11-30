@@ -104,7 +104,7 @@ DEVICE      = ("mps" if torch.backends.mps.is_available() else
 print(f"[main] Device: {DEVICE}")
 
 # [F1] Tracker tuning — see SimpleTracker docstring below.
-TRACKER_IOU_THRESH        = float(GEN.get("tracker_iou_thresh", 0.3))
+TRACKER_IOU_THRESH        = float(GEN.get("tracker_iou_thresh", 0.25))
 TRACKER_CENTER_DIST_NORM  = float(GEN.get("tracker_center_dist_norm", 0.12))  # fraction of frame diagonal
 TRACKER_MAX_LOST          = int(GEN.get("tracker_max_lost", max(15, int(SAMPLING_FPS * 1.5))))
 
@@ -256,7 +256,8 @@ def main(src:str, port:int=8081, location:str="", cam_id:str="", use_vlc:bool=Fa
 
     print(f"[{source_id[-30:]}] Connected | location={location or '?'} | cam_id={cam_id or 'default'}")
 
-    tracker = HungarianTracker(frame_w=W, frame_h=H, max_lost=TRACKER_MAX_LOST)
+    tracker = HungarianTracker(frame_w=W, frame_h=H, max_lost=TRACKER_MAX_LOST,
+                               iou_thresh=TRACKER_IOU_THRESH, max_dist_norm=TRACKER_CENTER_DIST_NORM)
     fall_d  =FallDetector(cfg.get("fall",{}))
     hand_d  =HandSOSDetector(cfg.get("hand_sos",{}))
     head_d  =HandsOverHeadDetector(cfg.get("hands_over_head",{}))
@@ -300,7 +301,10 @@ def main(src:str, port:int=8081, location:str="", cam_id:str="", use_vlc:bool=Fa
         print("[WARN] HELP_WEBHOOK_URL is not set — help requests are disabled")
 
     # [FIX] db= was missing → help_requests collection stayed empty forever
-    help_disp = HelpRequestDispatcher(webhook_url=webhook_url or "", db=db_module)
+    help_disp = HelpRequestDispatcher(
+        webhook_url=webhook_url or "", db=db_module,
+        journal_path=str(outbox_path_for(active_cam_id, base=str(ROOT / "logs" / "help_requests.db"))),
+    )
 
     disp=AlertDispatcher(
         cooldowns={"fall":cfg.get("fall",{}).get("cooldown_seconds",alert_cd),

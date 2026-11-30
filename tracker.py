@@ -26,12 +26,16 @@ class HungarianTracker:
        preventing re-ID churn.
     """
 
+    # Max horizontal centre shift (fraction of frame width) for the distance-based
+    # fallback match: a falling person collapses in place, not sideways.
+    MAX_DX_NORM = 0.08
+
     def __init__(
         self,
         frame_w: int = 1920,
         frame_h: int = 1080,
         iou_thresh: float = 0.25,
-        max_dist_norm: float = 0.15,
+        max_dist_norm: float = 0.12,
         max_lost: int = 30,
     ):
         self.next_id: int = 0
@@ -129,15 +133,16 @@ class HungarianTracker:
                     dist_norm = self._dist_norm((last_cx, last_cy), d_center)
 
                     # In-place collapse gating:
-                    # dx must be <= 0.08 (in-place collapse) and dist_norm <= 0.12 (prohibits cross-room jumps > 0.30)
-                    if dx_norm > 0.08 or dist_norm > 0.12:
+                    # dx must be <= MAX_DX_NORM (in-place collapse) and dist_norm <= max_dist_norm
+                    # (general.tracker_center_dist_norm; prohibits cross-room jumps)
+                    if dx_norm > self.MAX_DX_NORM or dist_norm > self.max_dist_norm:
                         dist_cost[i, j] = 1000.0  # Prohibit match across distant people
                     else:
                         dist_cost[i, j] = dist_norm
 
             r_ind, c_ind = linear_sum_assignment(dist_cost)
             for r, c in zip(r_ind, c_ind):
-                if dist_cost[r, c] <= 0.12:
+                if dist_cost[r, c] <= self.max_dist_norm:
                     tid = unmatched_track_ids[r]
                     d_idx = unmatched_det_indices[c]
                     matched_tracks.add(tid)

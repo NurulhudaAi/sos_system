@@ -330,7 +330,9 @@ def run_video_pipeline(
     sampling_fps = stream_cfg.get("fps", 10)
     tracker_max_lost = int(gen.get("tracker_max_lost", max(15, int(sampling_fps * 1.5))))
 
-    tracker = HungarianTracker(frame_w=W, frame_h=H, max_lost=tracker_max_lost)
+    tracker = HungarianTracker(frame_w=W, frame_h=H, max_lost=tracker_max_lost,
+                               iou_thresh=float(gen.get("tracker_iou_thresh", 0.25)),
+                               max_dist_norm=float(gen.get("tracker_center_dist_norm", 0.12)))
     zones = ZoneManager(cam_id=video_path.stem, db=None)
     spatial_dedup = SpatialAlertDeduplicator(radius_norm=0.12, default_cooldown_sec=30.0)
     fall_d = FallDetector(fall_cfg)
