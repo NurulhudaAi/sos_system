@@ -40,6 +40,14 @@ RUN pip install --no-cache-dir torch torchvision --index-url ${TORCH_INDEX_URL}
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
+# MediaPipe (HandSOSDetector) needs EGL/GLES at import time even on CPU.
+# Without these, Hand SOS is silently disabled inside the container
+# ("libEGL.so.1: cannot open shared object file").
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    libegl1 \
+    libgles2 \
+    && rm -rf /var/lib/apt/lists/*
+
 # Copy source code and default configuration
 COPY . .
 
