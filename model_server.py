@@ -110,14 +110,21 @@ app.add_middleware(
 )
 
 
-def require_api_key(x_api_key: Optional[str] = Header(None)):
-    """[PROD] Require `X-API-Key: <AI_SERVICE_KEY>`. Fails CLOSED in production."""
+def require_api_key(
+    x_api_key: Optional[str] = Header(None),
+    x_ai_service_key: Optional[str] = Header(None),
+):
+    """[PROD] Require `X-API-Key: <AI_SERVICE_KEY>`. Fails CLOSED in production.
+
+    `X-AI-Service-Key` is accepted as an alias because the Node.js backend
+    (cctv service → POST /api/camera/{code}/zones) uses that header name.
+    """
     if is_production() and not expected_api_key():
         raise HTTPException(
             status_code=503,
             detail="Server misconfigured: AI_SERVICE_KEY must be set in production",
         )
-    if not check_api_key(x_api_key):
+    if not check_api_key(x_api_key or x_ai_service_key):
         raise HTTPException(status_code=401, detail="Invalid or missing X-API-Key")
 
 
@@ -703,14 +710,7 @@ def get_camera_frame(cam_id: str, source: Optional[str] = None):
                 init_env(require_edit=False)
                 import database as db
                 database = db._get_db()
-                cam = database["cctv_cameras"].find_one({
-                    "$or": [
-                        {"code": cam_id},
-                        {"id": cam_id},
-                        {"name": cam_id},
-                        {"position_note": cam_id}
-                    ]
-                })
+                cam = database["cctv_cameras"].find_one(db._camera_match_query(cam_id))
                 if cam:
                     if cam.get("rtsp_url_encrypted") and cam.get("rtsp_iv"):
                         input_source = db.decrypt_rtsp_url(
@@ -782,20 +782,21 @@ def get_camera_frame(cam_id: str, source: Optional[str] = None):
 @app.get('/api/camera/{cam_id}/zones', dependencies=[Depends(require_api_key)])
 async def get_camera_zones(cam_id: str):
     """Retrieve active boundary zones for camera cam_id."""
-    from pipeline import get_zone_manager
+    from pipeline import get_zone_manager, ZoneManager
     zm = get_zone_manager(cam_id)
-    if zm and zm.zones:
-        return {"cam_id": cam_id, "zones": zm.zones, "source": "memory"}
+    if zm is not None:
+        safe_mem = [ZoneManager._sanitize_zone_value(z) for z in zm.zones]
+        return {"cam_id": cam_id, "zones": safe_mem, "source": "memory"}
 
     try:
         from config.env_manager import init_env
         init_env(require_edit=False)
         import database as db
-        db_zones = db.get_camera_zones(cam_id)
-        if db_zones:
+        db_zones = db.find_camera_zones(cam_id)
+        if db_zones is not None:
             return {"cam_id": cam_id, "zones": db_zones, "source": "mongodb"}
-    except Exception:
-        pass
+    except Exception as e:
+        logger.debug(f"[get_camera_zones] MongoDB lookup failed for {cam_id}: {e}")
 
     zones_path = ROOT / "config" / "zones.yaml"
     if zones_path.exists():

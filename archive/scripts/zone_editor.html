@@ -438,12 +438,20 @@
       try {
         const res = await fetch(`${SERVER_URL}/api/camera/${encodeURIComponent(camId)}/zones`);
         const data = await res.json();
-        configuredZones = (data.zones || []).map(z => ({
-          name: z.name || 'Zone',
-          type: z.type || (z.points ? 'polygon' : 'rectangle'),
-          detectors: z.detectors || ['all'],
-          points: z.points || [[z.x1, z.y1], [z.x2, z.y1], [z.x2, z.y2], [z.x1, z.y2]]
-        }));
+        configuredZones = (data.zones || []).map(z => {
+          let pts = z.points;
+          if (Array.isArray(pts) && pts.length > 0 && !Array.isArray(pts[0]) && typeof pts[0] === 'object') {
+            pts = pts.map(p => [Number(p.x ?? p.X ?? p.lng ?? 0), Number(p.y ?? p.Y ?? p.lat ?? 0)]);
+          } else if (!Array.isArray(pts) || pts.length === 0) {
+            pts = [[z.x1 ?? 0, z.y1 ?? 0], [z.x2 ?? 1, z.y1 ?? 0], [z.x2 ?? 1, z.y2 ?? 1], [z.x1 ?? 0, z.y2 ?? 1]];
+          }
+          return {
+            name: z.name || z.label || z.id || 'Zone',
+            type: z.type || (z.points ? 'polygon' : 'rectangle'),
+            detectors: z.detectors || ['all'],
+            points: pts
+          };
+        });
         updateZonesListUI();
         render();
         showToast(`Loaded ${configuredZones.length} zones for ${camId} (from ${data.source})`);

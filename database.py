@@ -670,19 +670,115 @@ def events_summary() -> Dict:
 
 # ─── Camera Zones Management ──────────────────────────────────────────────────
 
+DEFAULT_SIGNAL_CONFIG: Dict[str, bool] = {
+    "fall": True,
+    "hand_sos": True,
+    "pose_sos": True,
+    "gesture": True,
+    "object": True,
+    "inactivity": False,
+}
+
+
+def _camera_match_query(cam_id: str) -> Dict[str, Any]:
+    """Build a MongoDB filter matching a camera by code, id, name, position_note, or ObjectId."""
+    cid = str(cam_id).strip()
+    clauses: List[Dict[str, Any]] = [
+        {"code": cid},
+        {"id": cid},
+        {"name": cid},
+        {"position_note": cid},
+    ]
+    try:
+        from bson import ObjectId
+        if ObjectId.is_valid(cid):
+            clauses.append({"_id": ObjectId(cid)})
+    except Exception:
+        pass
+    return {"$or": clauses}
+
+
+def _json_safe(value: Any) -> Any:
+    """Recursively convert ObjectId, datetime, and numpy values into JSON-serializable primitives."""
+    try:
+        from bson import ObjectId
+        if isinstance(value, ObjectId):
+            return str(value)
+    except Exception:
+        pass
+    if isinstance(value, datetime):
+        return value.isoformat()
+    try:
+        import numpy as np
+        if isinstance(value, np.integer):
+            return int(value)
+        if isinstance(value, np.floating):
+            return float(value)
+        if isinstance(value, np.ndarray):
+            return [_json_safe(i) for i in value.tolist()]
+    except Exception:
+        pass
+    if isinstance(value, dict):
+        return {str(k): _json_safe(v) for k, v in value.items()}
+    if isinstance(value, (list, tuple, set)):
+        return [_json_safe(i) for i in value]
+    return value
+
+
+def _merge_signal_config(raw_cfg: Optional[Dict[str, Any]]) -> Dict[str, bool]:
+    """Merge partial signal_config dict onto DEFAULT_SIGNAL_CONFIG."""
+    res = dict(DEFAULT_SIGNAL_CONFIG)
+    if not isinstance(raw_cfg, dict):
+        return res
+    for k, v in raw_cfg.items():
+        if v is not None:
+            res[k] = bool(v)
+    if "hand_sos" in raw_cfg and raw_cfg["hand_sos"] is not None:
+        res["hand_sos"] = bool(raw_cfg["hand_sos"])
+        if "pose_sos" not in raw_cfg or raw_cfg["pose_sos"] is None:
+            res["pose_sos"] = bool(raw_cfg["hand_sos"])
+        if "gesture" not in raw_cfg or raw_cfg["gesture"] is None:
+            res["gesture"] = bool(raw_cfg["hand_sos"])
+    return res
+
+
+def _resolve_camera_signal_config(db: Any, cam: Optional[Dict[str, Any]]) -> Dict[str, bool]:
+    """Resolve effective signal_config for a camera document, falling back to cctv_buildings."""
+    if not isinstance(cam, dict):
+        return dict(DEFAULT_SIGNAL_CONFIG)
+
+    cam_sig = cam.get("signal_config")
+    if isinstance(cam_sig, dict) and len(cam_sig) > 0:
+        return _merge_signal_config(cam_sig)
+
+    building_id = cam.get("building_id")
+    if building_id is not None:
+        try:
+            bldg_clauses: List[Dict[str, Any]] = [{"_id": building_id}, {"code": str(building_id)}]
+            try:
+                from bson import ObjectId
+                if isinstance(building_id, str) and ObjectId.is_valid(building_id):
+                    bldg_clauses.append({"_id": ObjectId(building_id)})
+            except Exception:
+                pass
+            bldg_col = db["cctv_buildings"]
+            bldg = bldg_col.find_one({"$or": bldg_clauses})
+            if isinstance(bldg, dict):
+                bldg_sig = bldg.get("signal_config")
+                if isinstance(bldg_sig, dict) and len(bldg_sig) > 0:
+                    return _merge_signal_config(bldg_sig)
+        except Exception as e:
+            logger.debug(f"Building signal_config fallback error for building_id={building_id}: {e}")
+
+    return dict(DEFAULT_SIGNAL_CONFIG)
+
+
 def update_camera_zones(cam_id: str, zones: list) -> bool:
     """Save or update active zones for a camera in MongoDB cctv_cameras."""
     try:
         db = _get_db()
         col = db["cctv_cameras"]
-        existing = col.find_one({
-            "$or": [
-                {"code": cam_id},
-                {"id": cam_id},
-                {"name": cam_id},
-                {"position_note": cam_id}
-            ]
-        })
+        existing = col.find_one(_camera_match_query(cam_id))
         if existing:
             res = col.update_one(
                 {"_id": existing["_id"]},
@@ -711,69 +807,49 @@ def update_camera_zones(cam_id: str, zones: list) -> bool:
         return False
 
 
-def get_camera_zones(cam_id: str) -> list:
-    """Retrieve saved zones for a camera from MongoDB cctv_cameras."""
+def find_camera_zones(cam_id: str) -> Optional[List[Dict[str, Any]]]:
+    """Return JSON-safe zones list if camera exists in MongoDB (including []), or None if not found."""
+    if not cam_id:
+        return None
     try:
         db = _get_db()
         col = db["cctv_cameras"]
-        cam = col.find_one({
-            "$or": [
-                {"code": cam_id},
-                {"id": cam_id},
-                {"name": cam_id},
-                {"position_note": cam_id}
-            ]
-        })
-        if cam and "zones" in cam and isinstance(cam["zones"], list):
-            return cam["zones"]
+        cam = col.find_one(_camera_match_query(cam_id))
+        if not cam:
+            return None
+        zones = cam.get("zones")
+        if isinstance(zones, list):
+            return _json_safe(zones)
+        return []
     except Exception as e:
-        logger.debug(f"get_camera_zones error for {cam_id}: {e}")
-    return []
+        logger.debug(f"find_camera_zones error for {cam_id}: {e}")
+        return None
+
+
+def get_camera_zones(cam_id: str) -> list:
+    """Retrieve saved zones (JSON-safe) for a camera from MongoDB cctv_cameras."""
+    found = find_camera_zones(cam_id)
+    return found if found is not None else []
 
 
 def get_camera_signal_config(cam_id: str) -> Dict[str, bool]:
-    """Retrieve signal_config (enabled/disabled incidents) for a camera from MongoDB cctv_cameras.
+    """Retrieve signal_config (enabled/disabled incidents) for a camera from MongoDB cctv_cameras,
+    falling back to its parent building in cctv_buildings when camera signal_config is null/unset.
 
-    Defaults if camera has no specific signal_config configured:
+    Defaults if neither camera nor building has signal_config configured:
       fall: True, hand_sos: True, pose_sos: True, gesture: True, object: True, inactivity: False
     """
-    default_cfg = {
-        "fall": True,
-        "hand_sos": True,
-        "pose_sos": True,
-        "gesture": True,
-        "object": True,
-        "inactivity": False,
-    }
     if not cam_id:
-        return default_cfg
+        return dict(DEFAULT_SIGNAL_CONFIG)
     try:
         db = _get_db()
         col = db["cctv_cameras"]
-        cam = col.find_one({
-            "$or": [
-                {"code": cam_id},
-                {"id": cam_id},
-                {"name": cam_id},
-                {"position_note": cam_id}
-            ]
-        })
-        if cam and "signal_config" in cam and isinstance(cam["signal_config"], dict):
-            cfg = dict(cam["signal_config"])
-            res = dict(default_cfg)
-            for k, v in cfg.items():
-                if v is not None:
-                    res[k] = bool(v)
-            if "hand_sos" in cfg:
-                res["hand_sos"] = bool(cfg["hand_sos"])
-                if "pose_sos" not in cfg:
-                    res["pose_sos"] = bool(cfg["hand_sos"])
-                if "gesture" not in cfg:
-                    res["gesture"] = bool(cfg["hand_sos"])
-            return res
+        cam = col.find_one(_camera_match_query(cam_id))
+        if cam:
+            return _resolve_camera_signal_config(db, cam)
     except Exception as e:
         logger.debug(f"get_camera_signal_config error for {cam_id}: {e}")
-    return default_cfg
+    return dict(DEFAULT_SIGNAL_CONFIG)
 
 
 # ─── RTSP Crypto & Active Cameras Management ─────────────────────────────────
@@ -829,21 +905,15 @@ def get_active_cameras(cam_id: Optional[str] = None) -> List[Dict[str, Any]]:
         db = _get_db()
         col = db["cctv_cameras"]
         if cam_id:
-            query = {
-                "$or": [
-                    {"code": cam_id},
-                    {"name": cam_id},
-                    {"position_note": cam_id}
-                ]
-            }
+            query = _camera_match_query(cam_id)
         else:
             # Active cameras only
             query = {"active": True}
 
         for doc in col.find(query):
             cam_code = doc.get("code") or str(doc.get("_id"))
-            name = doc.get("name", cam_code)
-            location = doc.get("position_note") or name
+            name = doc.get("name") or cam_code
+            location = str(doc.get("position_note") or "").strip() or str(name).strip() or cam_code
 
             rtsp_url = ""
             if doc.get("rtsp_url_encrypted") and doc.get("rtsp_iv"):
@@ -856,8 +926,9 @@ def get_active_cameras(cam_id: Optional[str] = None) -> List[Dict[str, Any]]:
                 logger.debug(f"[get_active_cameras] Skipped {cam_code}: no valid RTSP URL")
                 continue
 
-            zones = doc.get("zones", [])
-            signal_config = doc.get("signal_config") or {}
+            raw_zones = doc.get("zones")
+            zones = _json_safe(raw_zones) if isinstance(raw_zones, list) else []
+            signal_config = _resolve_camera_signal_config(db, doc)
             cameras.append({
                 "id": cam_code,
                 "code": cam_code,
@@ -892,14 +963,7 @@ def update_camera_status(cam_id: str, status: str, error_msg: Optional[str] = No
             update_data["retry_state.last_attempt_at"] = _utcnow()
 
         res = col.update_one(
-            {
-                "$or": [
-                    {"code": cam_id},
-                    {"id": cam_id},
-                    {"name": cam_id},
-                    {"position_note": cam_id}
-                ]
-            },
+            _camera_match_query(cam_id),
             {"$set": update_data}
         )
         return bool(res.matched_count > 0)
@@ -923,7 +987,7 @@ def update_camera_ai_heartbeat(cam_id: str, status: str, info: Optional[Dict[str
         if info is not None:
             update_data["ai_info"] = _bson_safe(info)
         res = col.update_one(
-            {"$or": [{"code": cam_id}, {"id": cam_id}, {"name": cam_id}, {"position_note": cam_id}]},
+            _camera_match_query(cam_id),
             {"$set": update_data},
         )
         return bool(res.matched_count > 0)

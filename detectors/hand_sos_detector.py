@@ -54,7 +54,7 @@ class HandSOSDetector:
             opts = mp_vision.HandLandmarkerOptions(
                 base_options=base_opts,
                 running_mode=mp_vision.RunningMode.IMAGE,
-                num_hands=2,
+                num_hands=1,
                 min_hand_detection_confidence=cfg.get("min_detection_confidence", 0.30),
                 min_hand_presence_confidence=cfg.get("min_tracking_confidence",  0.25),
                 min_tracking_confidence=cfg.get("min_tracking_confidence",  0.25),
@@ -156,15 +156,12 @@ class HandSOSDetector:
             return True
         # Fallback 2: thumb tip close to middle finger MCP
         thumb_to_mid = ((lm[4].x - lm[9].x)**2 + (lm[4].y - lm[9].y)**2) ** 0.5
-        if thumb_to_mid < hand_span * 0.50:
+        if thumb_to_mid < hand_span * 0.52:
             return True
         # Fallback 3: thumb tip x lies between index MCP and pinky MCP (horizontal bounds)
         min_x = min(lm[5].x, lm[17].x)
         max_x = max(lm[5].x, lm[17].x)
-        if min_x <= lm[4].x <= max_x and thumb_dist < hand_span * 0.85:
-            return True
-        # Fallback 4: Natural outer fist grip (when all fingers are closed, thumb rests over fingers)
-        if self._fingers_closed(lm) and thumb_dist < hand_span * 1.15:
+        if min_x <= lm[4].x <= max_x and thumb_dist < hand_span * 0.88:
             return True
         return False
 
@@ -187,14 +184,18 @@ class HandSOSDetector:
 
         closed_count = 0
         for t, m, p in zip(tips, mcps, pips):
-            # If finger is extended (tip further from MCP than PIP), it is NOT closed
+            # If finger is extended AWAY from wrist (tip further from both MCP and wrist), it is NOT closed.
+            # Guard: when fingers fold straight down over the palm toward the wrist ("flat fist" on RTSP),
+            # tip_to_mcp can exceed 1.25 * pip_to_mcp even though tip_to_wrist <= mcp_to_wrist!
             tip_to_mcp = _d(lm[t], lm[m])
             pip_to_mcp = _d(lm[p], lm[m])
-            if tip_to_mcp > pip_to_mcp * 1.25:
+            tip_to_wrist = _d(lm[t], wrist)
+            mcp_to_wrist = _d(lm[m], wrist)
+            if tip_to_mcp > pip_to_mcp * 1.25 and tip_to_wrist > mcp_to_wrist * 1.12:
                 continue
 
             # Tier 1: distance-based
-            if _d(lm[t], wrist) < _d(lm[m], wrist) * self._fingers_closed_ratio:
+            if tip_to_wrist < mcp_to_wrist * self._fingers_closed_ratio:
                 closed_count += 1
                 continue
             # Tier 2: y-based — fingertip below PIP means finger curled (camera facing)
@@ -247,6 +248,11 @@ class HandSOSDetector:
         if lm is None:
             return cur_state  # ไม่เปลี่ยน state ถ้าไม่เจอมือ (grace จัดการที่ caller)
 
+        # Reject sideways / edge-on / noisy hands (e.g. holding phone edge-on to mouth/ear)
+        hand_span = ((lm[5].x - lm[17].x)**2 + (lm[5].y - lm[17].y)**2) ** 0.5
+        if hand_span < 0.050:
+            return cur_state
+
         p_open = self._palm_open(lm)
         t_in = self._thumb_in(lm)
         f_closed = self._fingers_closed(lm)
@@ -257,19 +263,21 @@ class HandSOSDetector:
             return 0
 
         if cur_state == 1:
+            # Strict Step 2 requirement: thumb must be tucked across an OPEN palm (`not f_closed`).
+            # Do NOT advance 1 -> 2 on an already-closed fist (`f_closed == True`), otherwise
+            # grabbing a phone / touching hair jumps 1 -> 2 -> 3 in 2 frames!
             if t_in and not f_closed:
                 return 2
-            elif t_in and f_closed and not p_open:
-                # Progressed into thumb-tucked fist; advance to state 2 so state 3 can confirm
-                return 2
-            # [QA] open→fist directly (waving / grabbing) was counted as SOS.
-            # Only allowed when explicitly enabled, with the strict 4/4 check.
-            elif self._allow_fast_sos and self._thumb_and_fingers_closed(lm):
+            elif self._allow_fast_sos and hand_span >= self._fast_sos_min_hand_span and self._thumb_and_fingers_closed(lm):
                 return 3
             return 1
 
         if cur_state == 2:
-            if f_closed and not p_open:
+            px = (lm[5].x + lm[17].x) / 2.0
+            py = (lm[5].y + lm[17].y) / 2.0
+            thumb_dist = ((lm[4].x - px)**2 + (lm[4].y - py)**2) ** 0.5
+            # Step 3 fist must keep thumb tucked inside/near palm (reject thumbs-up / thumb-out fists)
+            if f_closed and not p_open and thumb_dist <= hand_span * 1.15:
                 return 3
             # If thumb re-extends and hand opens, return to state 1
             if p_open and not t_in:
@@ -427,14 +435,35 @@ class HandSOSDetector:
         # (Y increases downwards, so shoulder Y < hip Y)
         # If person is lying down (torso horizontal or upside down), skip hand SOS detection!
         # Face orientation check: person must be facing generally toward the camera.
-        # Hand SOS (Signal for Help) requires palm facing camera. If nose & eyes are invisible
-        # (person walking away with back to camera), reject Hand SOS completely!
+        # Hand SOS (Signal for Help) requires palm facing camera. Require confident nose
+        # AND at least one eye so back-turned / helmet / profile passers-by are rejected.
         if len(kps) >= 3:
-            face_pts = [p for p in (_pt(0), _pt(1), _pt(2)) if p[2] >= 0.15]
-            if not face_pts:
+            nx, ny, nc = _pt(0)
+            lex, ley, lec = _pt(1)
+            rex, rey, rec = _pt(2)
+            if nc < 0.32 or max(lec, rec) < 0.30:
                 return []
 
-        # Check torso uprightness
+        # Suppress two-hand overhead gestures (Pose SOS domain) and two-hand hair/temple touching.
+        if len(kps) >= 11:
+            nx, ny, nc = _pt(0)
+            lsx, lsy, lsc = _pt(5)
+            rsx, rsy, rsc = _pt(6)
+            lwx, lwy, lwc = _pt(9)
+            rwx, rwy, rwc = _pt(10)
+            if lsc >= self._min_kp_conf and rsc >= self._min_kp_conf and lwc >= self._min_kp_conf and rwc >= self._min_kp_conf:
+                # Both wrists clearly raised above their shoulders -> two-hand overhead gesture (Pose SOS), NOT single-hand SOS
+                if lwy < lsy - 10.0 and rwy < rsy - 10.0:
+                    return []
+                if nc >= 0.30:
+                    sh_w = max(25.0, abs(lsx - rsx))
+                    d_lw_face = ((lwx - nx)**2 + (lwy - ny)**2) ** 0.5
+                    d_rw_face = ((rwx - nx)**2 + (rwy - ny)**2) ** 0.5
+                    # Both hands raised above shoulder level at head/temples fixing hair or glasses (allows collarbone strap holding)
+                    if lwy <= lsy - 8.0 and rwy <= rsy - 8.0 and d_lw_face <= 0.80 * sh_w and d_rw_face <= 0.80 * sh_w:
+                        return []
+
+        # Check torso uprightness & suppress crouched stair/floor sitting (knees hugged up to hip level)
         if len(kps) >= 13:
             lsx, lsy, lsc = _pt(5)
             rsx, rsy, rsc = _pt(6)
@@ -447,6 +476,16 @@ class HandSOSDetector:
                 avg_hip_y = sum(hips_y) / len(hips_y)
                 if avg_shoulder_y >= avg_hip_y - 10.0:
                     return []
+                if len(kps) >= 17:
+                    lkx, lky, lkc = _pt(13)
+                    rkx, rky, rkc = _pt(14)
+                    lax, lay, lac = _pt(15)
+                    rax, ray, rac = _pt(16)
+                    if lkc >= 0.35 and rkc >= 0.35 and (lac >= 0.30 or rac >= 0.30):
+                        avg_knee_y = 0.5 * (lky + rky)
+                        torso_span = max(20.0, avg_hip_y - avg_shoulder_y)
+                        if (avg_knee_y - avg_hip_y) <= 0.22 * torso_span:
+                            return []
 
         elevated_boxes = []
         for side, w_idx, e_idx, s_idx in arms:
@@ -523,75 +562,66 @@ class HandSOSDetector:
 
         return elevated_boxes
 
-    def process_wrist_crop(self, frame_bgr, kps, h: int, w: int, bbox=None, min_crop_h=256):
-        """Process hand detection using Wrist-Guided Crop & Elevation Gate.
-
-        Args:
-            frame_bgr: full frame (BGR)
-            kps: person COCO-17 keypoints
-            h, w: frame dimensions
-            bbox: optional person bbox [x1, y1, x2, y2] for fallback
-            min_crop_h: minimum crop dimension for MediaPipe
-
-        Returns:
-            list of hand landmarks (or empty list if no hand / not elevated)
-        """
+    def process_wrist_crops_by_side(self, frame_bgr, kps, h: int, w: int, min_crop_h=256) -> dict:
+        """Detect hands per elevated wrist ('right' / 'left') independently so left and right
+        hands never cross-pollute each other's 3-step SOS state machine."""
         if not self._enabled:
             self._results = None
+            return {}
+        if not (self._wrist_crop_enabled and kps is not None and len(kps) >= 11):
+            return {}
+
+        elevated = self.get_elevated_wrist_boxes(kps, h, w)
+        if not elevated:
+            self._results = None
+            return {}
+
+        elevated.sort(key=lambda item: item["conf"], reverse=True)
+        by_side = {}
+        for item in elevated:
+            side = item["side"]
+            x1, y1, x2, y2 = item["box"]
+            crop = frame_bgr[y1:y2, x1:x2]
+            if crop.size == 0:
+                continue
+
+            ch, cw = crop.shape[:2]
+            if ch < min_crop_h and ch > 0:
+                scale = min_crop_h / float(ch)
+                crop = cv2.resize(crop, (int(cw * scale), int(ch * scale)), interpolation=cv2.INTER_CUBIC)
+
+            lab = cv2.cvtColor(crop, cv2.COLOR_BGR2LAB)
+            l_chan, a_chan, b_chan = cv2.split(lab)
+            clahe_op = cv2.createCLAHE(clipLimit=2.0, tileGridSize=(4, 4))
+            l_chan = clahe_op.apply(l_chan)
+            crop_enhanced = cv2.cvtColor(cv2.merge((l_chan, a_chan, b_chan)), cv2.COLOR_LAB2BGR)
+            rgb_crop = cv2.cvtColor(crop_enhanced, cv2.COLOR_BGR2RGB)
+            mp_image = mp.Image(image_format=mp.ImageFormat.SRGB, data=rgb_crop)
+            self._results = self._detector.detect(mp_image)
+
+            if self._results and self._results.hand_landmarks:
+                wx, wy = item["wrist"]
+                bw, bh = float(x2 - x1), float(y2 - y1)
+                max_dist_sq = (max(46.0, 0.55 * max(bw, bh))) ** 2
+                matched_hands = []
+                for hl in self._results.hand_landmarks:
+                    hx = x1 + hl[0].x * bw
+                    hy = y1 + hl[0].y * bh
+                    d_sq = (hx - wx) ** 2 + (hy - wy) ** 2
+                    if d_sq <= max_dist_sq:
+                        matched_hands.append((d_sq, hl))
+                if matched_hands:
+                    matched_hands.sort(key=lambda x: x[0])
+                    by_side[side] = matched_hands[0][1]
+
+        return by_side
+
+    def process_wrist_crop(self, frame_bgr, kps, h: int, w: int, bbox=None, min_crop_h=256):
+        """Process hand detection using Wrist-Guided Crop & Elevation Gate."""
+        by_side = self.process_wrist_crops_by_side(frame_bgr, kps, h, w, min_crop_h=min_crop_h)
+        if not by_side:
             return []
-
-        # If wrist crop is enabled and keypoints are valid, use wrist-guided crop
-        if self._wrist_crop_enabled and kps is not None and len(kps) >= 11:
-            elevated = self.get_elevated_wrist_boxes(kps, h, w)
-            if not elevated:
-                self._results = None
-                return []
-
-            # Try elevated wrists (prefer higher confidence)
-            elevated.sort(key=lambda item: item["conf"], reverse=True)
-            for item in elevated:
-                
-                x1, y1, x2, y2 = item["box"]
-                crop = frame_bgr[y1:y2, x1:x2]
-                if crop.size == 0:
-                    continue
-
-                ch, cw = crop.shape[:2]
-                if ch < min_crop_h and ch > 0:
-                    scale = min_crop_h / float(ch)
-                    crop = cv2.resize(crop, (int(cw * scale), int(ch * scale)), interpolation=cv2.INTER_CUBIC)
-
-                # Local CLAHE enhancement for contrast on distant/shadowed hands
-                lab = cv2.cvtColor(crop, cv2.COLOR_BGR2LAB)
-                l_chan, a_chan, b_chan = cv2.split(lab)
-                clahe_op = cv2.createCLAHE(clipLimit=2.0, tileGridSize=(4, 4))
-                l_chan = clahe_op.apply(l_chan)
-                crop_enhanced = cv2.cvtColor(cv2.merge((l_chan, a_chan, b_chan)), cv2.COLOR_LAB2BGR)
-                rgb_crop = cv2.cvtColor(crop_enhanced, cv2.COLOR_BGR2RGB)
-                mp_image = mp.Image(image_format=mp.ImageFormat.SRGB, data=rgb_crop)
-                self._results = self._detector.detect(mp_image)
-
-                if self._results and self._results.hand_landmarks:
-                    wx, wy = item["wrist"]
-                    bw, bh = float(x2 - x1), float(y2 - y1)
-                    # [WRIST PROXIMITY LOCK] Gating radius: MediaPipe wrist landmark (0)
-                    # must lie near the target person's YOLO wrist.
-                    # Any background hand from adjacent/behind persons is discarded!
-                    max_dist_sq = (max(28.0, 0.40 * max(bw, bh))) ** 2
-                    matched_hands = []
-                    for hl in self._results.hand_landmarks:
-                        hx = x1 + hl[0].x * bw
-                        hy = y1 + hl[0].y * bh
-                        d_sq = (hx - wx) ** 2 + (hy - wy) ** 2
-                        if d_sq <= max_dist_sq:
-                            matched_hands.append((d_sq, hl))
-                    if matched_hands:
-                        matched_hands.sort(key=lambda x: x[0])
-                        return [mh[1] for mh in matched_hands]
-
-            return []
-
-        return []
+        return list(by_side.values())
 
     def draw(self, frame, result):
         if not self._enabled or not self._results:
