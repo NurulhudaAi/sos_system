@@ -1,0 +1,10 @@
+{
+  "video": "rtsp3.mp4",
+  "set": "positive",
+  "status": "draft",
+  "labeled_by": "draft by Claude Code from frame review 2026-11-30; needs a human check",
+  "camera": "D1-MainGate",
+  "notes": "Clock 16:06:31-16:08:59. positive3 is cut from this recording. Two people raise open palms ~84-104 s: per the product definition (3-step only) this is NOT an SOS.",
+  "events": [],
+  "ignore": []
+}

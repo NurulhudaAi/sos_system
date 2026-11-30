@@ -10,9 +10,22 @@ post-processing). Every alert in a negative video is a false alarm. For
 positive videos the report lists each alert with its snapshot so it can be
 checked against what actually happens in the clip.
 
+With --labels-dir the alerts are scored against timestamped labels
+(eval/eval_scoring.py) and, with --baseline, compared to a saved run: the
+command exits 1 if any true positive is lost or any false alarm is added.
+
 Usage:
+  # full run + score + regression check against the committed baseline
   python3 eval/eval_folder.py --videos-dir ~/Downloads/eval_videos/videos \\
-      --out-dir eval/folder_eval_<name> [--workers 3] [--skip 1]
+      --labels-dir eval/labels/eval_videos --baseline eval/baselines/eval_videos.json \\
+      --out-dir /tmp/eval_run
+
+  # after an intended improvement: store the new numbers as the baseline
+  python3 eval/eval_folder.py ... --save-baseline eval/baselines/eval_videos.json
+
+  # re-score an existing run (e.g. after editing labels) without re-running models
+  python3 eval/eval_folder.py --report /tmp/eval_run/folder_report.json \\
+      --labels-dir eval/labels/eval_videos --out-dir /tmp/eval_run
 """
 import argparse
 import concurrent.futures
@@ -30,6 +43,7 @@ sys.path.insert(0, str(ROOT / "eval"))
 import yaml  # noqa: E402
 
 from benchmark_accuracy import _eval_worker  # noqa: E402
+from eval_scoring import compare, load_labels, markdown_summary, score_run  # noqa: E402
 
 VIDEO_EXTS = (".mp4", ".avi", ".mov", ".mkv", ".m4v")
 DETECTORS = ("fall", "hand_sos", "pose_sos")
@@ -43,16 +57,53 @@ def _detector_of(ev: dict) -> str:
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--videos-dir", required=True, help="folder with positive/ and negative/ subfolders")
+    ap.add_argument("--videos-dir", help="folder with positive/ and negative/ subfolders")
+    ap.add_argument("--report", help="score this existing folder_report.json instead of running the models")
     ap.add_argument("--out-dir", required=True)
+    ap.add_argument("--labels-dir", help="timestamped labels to score against")
+    ap.add_argument("--baseline", help="score.json of a previous run; exit 1 on regression")
+    ap.add_argument("--save-baseline", help="write this run's score.json here as the new baseline")
     ap.add_argument("--workers", type=int, default=3)
     ap.add_argument("--skip", type=int, default=1)
     ap.add_argument("--cache-dir", default="/tmp/sos_yolo_cache")
     args = ap.parse_args()
 
-    vdir = Path(args.videos_dir).expanduser()
-    # Only the last two path parts are stored, so reports never carry a home directory.
     out = Path(args.out_dir)
+    out.mkdir(parents=True, exist_ok=True)
+    if args.report:
+        report = json.loads(Path(args.report).read_text())
+    elif args.videos_dir:
+        report = run_models(args, out)
+        if report is None:
+            return 1
+    else:
+        ap.error("give --videos-dir (run the models) or --report (re-score)")
+    return score_and_compare(args, out, report)
+
+
+def score_and_compare(args, out: Path, report: dict) -> int:
+    if not args.labels_dir:
+        return 0
+    score = score_run(report, load_labels(Path(args.labels_dir)))
+    comparison = None
+    if args.baseline and Path(args.baseline).exists():
+        comparison = compare(json.loads(Path(args.baseline).read_text()), score)
+    (out / "score.json").write_text(json.dumps(score, indent=2))
+    md = markdown_summary(score, comparison)
+    (out / "summary.md").write_text(md + "\n")
+    print("\n" + md)
+    if args.save_baseline:
+        Path(args.save_baseline).parent.mkdir(parents=True, exist_ok=True)
+        Path(args.save_baseline).write_text(json.dumps(score, indent=2))
+        print(f"\nBaseline saved to {args.save_baseline}")
+    if comparison and comparison["regressions"]:
+        print("\nREGRESSION: accuracy got worse than the baseline")
+        return 1
+    return 0
+
+
+def run_models(args, out: Path):
+    vdir = Path(args.videos_dir).expanduser()
     snap_root = out / "snapshots"
     snap_root.mkdir(parents=True, exist_ok=True)
     cache = Path(args.cache_dir)
@@ -66,7 +117,7 @@ def main() -> int:
                 videos.append((cls, p))
     if not videos:
         print(f"No videos under {vdir}/positive or {vdir}/negative")
-        return 1
+        return None
     print(f"Evaluating {len(videos)} videos from {vdir} (workers={args.workers})")
 
     t0 = time.time()
@@ -104,6 +155,7 @@ def main() -> int:
                     "t": e.get("timestamp_sec"),
                     "label": e.get("label"),
                     "track_id": e.get("track_id"),
+                    "center": e.get("center"),
                     "snapshot": str(Path(e["snapshot"]).relative_to(out)) if e.get("snapshot") else None,
                     "features": e.get("features"),
                 }
@@ -114,6 +166,7 @@ def main() -> int:
     n_pos = sum(1 for c, _ in videos if c == "positive")
     hours = neg_seconds / 3600.0 if neg_seconds else 0.0
     summary = {
+        # Only the last two path parts are stored, so reports never carry a home directory.
         "videos_dir": "/".join(vdir.parts[-2:]),
         "evaluated_at": time.strftime("%Y-%m-%dT%H:%M:%S"),
         "wall_clock_seconds": round(time.time() - t0, 1),
@@ -127,7 +180,7 @@ def main() -> int:
     report = {"summary": summary, "per_video": per_video}
     (out / "folder_report.json").write_text(json.dumps(report, indent=2, ensure_ascii=True))
     print(json.dumps(summary, indent=2))
-    return 0
+    return report
 
 
 if __name__ == "__main__":

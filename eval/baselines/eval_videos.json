@@ -1,0 +1,480 @@
+{
+  "videos_scored": 13,
+  "videos_unlabeled": [],
+  "videos_skipped_duplicate": [
+    "positive1.mp4",
+    "positive2.mp4",
+    "positive3.mp4",
+    "positive5.mp4",
+    "positive6.mp4",
+    "positive7.mp4"
+  ],
+  "labels_still_draft": 13,
+  "video_seconds": 1241.8,
+  "totals": {
+    "fall": {
+      "tp": 1,
+      "fn": 1,
+      "fp": 1,
+      "duplicates": 0,
+      "ignored": 0,
+      "precision": 0.5,
+      "recall": 0.5,
+      "false_alarms_per_hour": 2.9
+    },
+    "hand_sos": {
+      "tp": 1,
+      "fn": 1,
+      "fp": 1,
+      "duplicates": 0,
+      "ignored": 1,
+      "precision": 0.5,
+      "recall": 0.5,
+      "false_alarms_per_hour": 2.9
+    },
+    "pose_sos": {
+      "tp": 3,
+      "fn": 0,
+      "fp": 1,
+      "duplicates": 0,
+      "ignored": 0,
+      "precision": 0.75,
+      "recall": 1.0,
+      "false_alarms_per_hour": 2.9
+    }
+  },
+  "per_video": {
+    "rtsp1.mp4": {
+      "fall": {
+        "tp": 1,
+        "fn": 0,
+        "fp": 0,
+        "duplicates": 0,
+        "ignored": 0,
+        "hits": [
+          {
+            "start_sec": 23.0,
+            "end_sec": 170.0,
+            "alert_t": 28.9,
+            "notes": "Person goes down by the shelf at ~23 s and stays on the floor most of the clip (crawls, lies; sits up ~165 s)."
+          }
+        ],
+        "fp_times": []
+      },
+      "hand_sos": {
+        "tp": 0,
+        "fn": 0,
+        "fp": 0,
+        "duplicates": 0,
+        "ignored": 1,
+        "hits": [],
+        "fp_times": []
+      },
+      "pose_sos": {
+        "tp": 0,
+        "fn": 0,
+        "fp": 0,
+        "duplicates": 0,
+        "ignored": 0,
+        "hits": [],
+        "fp_times": []
+      }
+    },
+    "rtsp11.avi": {
+      "fall": {
+        "tp": 0,
+        "fn": 0,
+        "fp": 0,
+        "duplicates": 0,
+        "ignored": 0,
+        "hits": [],
+        "fp_times": []
+      },
+      "hand_sos": {
+        "tp": 0,
+        "fn": 0,
+        "fp": 0,
+        "duplicates": 0,
+        "ignored": 0,
+        "hits": [],
+        "fp_times": []
+      },
+      "pose_sos": {
+        "tp": 0,
+        "fn": 0,
+        "fp": 0,
+        "duplicates": 0,
+        "ignored": 0,
+        "hits": [],
+        "fp_times": []
+      }
+    },
+    "rtsp3.mp4": {
+      "fall": {
+        "tp": 0,
+        "fn": 0,
+        "fp": 0,
+        "duplicates": 0,
+        "ignored": 0,
+        "hits": [],
+        "fp_times": []
+      },
+      "hand_sos": {
+        "tp": 0,
+        "fn": 0,
+        "fp": 0,
+        "duplicates": 0,
+        "ignored": 0,
+        "hits": [],
+        "fp_times": []
+      },
+      "pose_sos": {
+        "tp": 0,
+        "fn": 0,
+        "fp": 0,
+        "duplicates": 0,
+        "ignored": 0,
+        "hits": [],
+        "fp_times": []
+      }
+    },
+    "rtsp5.avi": {
+      "fall": {
+        "tp": 0,
+        "fn": 0,
+        "fp": 0,
+        "duplicates": 0,
+        "ignored": 0,
+        "hits": [],
+        "fp_times": []
+      },
+      "hand_sos": {
+        "tp": 0,
+        "fn": 1,
+        "fp": 1,
+        "duplicates": 0,
+        "ignored": 0,
+        "hits": [
+          {
+            "start_sec": 187.0,
+            "end_sec": 197.0,
+            "alert_t": null,
+            "notes": "Raised hand closing into a fist (Signal for Help)."
+          }
+        ],
+        "fp_times": [
+          140.07
+        ]
+      },
+      "pose_sos": {
+        "tp": 1,
+        "fn": 0,
+        "fp": 0,
+        "duplicates": 0,
+        "ignored": 0,
+        "hits": [
+          {
+            "start_sec": 209.0,
+            "end_sec": 222.0,
+            "alert_t": 217.11,
+            "notes": "Both hands held above the head."
+          }
+        ],
+        "fp_times": []
+      }
+    },
+    "rtsp6.avi": {
+      "fall": {
+        "tp": 0,
+        "fn": 0,
+        "fp": 0,
+        "duplicates": 0,
+        "ignored": 0,
+        "hits": [],
+        "fp_times": []
+      },
+      "hand_sos": {
+        "tp": 1,
+        "fn": 0,
+        "fp": 0,
+        "duplicates": 0,
+        "ignored": 0,
+        "hits": [
+          {
+            "start_sec": 100.0,
+            "end_sec": 114.0,
+            "alert_t": 116.22,
+            "notes": "Raised hand repeatedly closes from open palm to fist (Signal for Help)."
+          }
+        ],
+        "fp_times": []
+      },
+      "pose_sos": {
+        "tp": 1,
+        "fn": 0,
+        "fp": 1,
+        "duplicates": 0,
+        "ignored": 0,
+        "hits": [
+          {
+            "start_sec": 115.0,
+            "end_sec": 131.0,
+            "alert_t": 121.59,
+            "notes": "Both hands held above the head."
+          }
+        ],
+        "fp_times": [
+          153.71
+        ]
+      }
+    },
+    "rtsp9.avi": {
+      "fall": {
+        "tp": 0,
+        "fn": 1,
+        "fp": 0,
+        "duplicates": 0,
+        "ignored": 0,
+        "hits": [
+          {
+            "start_sec": 52.0,
+            "end_sec": 66.0,
+            "alert_t": null,
+            "notes": "Person far from the camera crouches by the bench and lies on the floor ~54-64 s."
+          }
+        ],
+        "fp_times": []
+      },
+      "hand_sos": {
+        "tp": 0,
+        "fn": 0,
+        "fp": 0,
+        "duplicates": 0,
+        "ignored": 0,
+        "hits": [],
+        "fp_times": []
+      },
+      "pose_sos": {
+        "tp": 1,
+        "fn": 0,
+        "fp": 0,
+        "duplicates": 0,
+        "ignored": 0,
+        "hits": [
+          {
+            "start_sec": 32.0,
+            "end_sec": 41.0,
+            "alert_t": 39.99,
+            "notes": "Staff member behind the counter holds both hands above the head."
+          }
+        ],
+        "fp_times": []
+      }
+    },
+    "negative1.avi": {
+      "fall": {
+        "tp": 0,
+        "fn": 0,
+        "fp": 0,
+        "duplicates": 0,
+        "ignored": 0,
+        "hits": [],
+        "fp_times": []
+      },
+      "hand_sos": {
+        "tp": 0,
+        "fn": 0,
+        "fp": 0,
+        "duplicates": 0,
+        "ignored": 0,
+        "hits": [],
+        "fp_times": []
+      },
+      "pose_sos": {
+        "tp": 0,
+        "fn": 0,
+        "fp": 0,
+        "duplicates": 0,
+        "ignored": 0,
+        "hits": [],
+        "fp_times": []
+      }
+    },
+    "negative2.mp4": {
+      "fall": {
+        "tp": 0,
+        "fn": 0,
+        "fp": 0,
+        "duplicates": 0,
+        "ignored": 0,
+        "hits": [],
+        "fp_times": []
+      },
+      "hand_sos": {
+        "tp": 0,
+        "fn": 0,
+        "fp": 0,
+        "duplicates": 0,
+        "ignored": 0,
+        "hits": [],
+        "fp_times": []
+      },
+      "pose_sos": {
+        "tp": 0,
+        "fn": 0,
+        "fp": 0,
+        "duplicates": 0,
+        "ignored": 0,
+        "hits": [],
+        "fp_times": []
+      }
+    },
+    "negative3.avi": {
+      "fall": {
+        "tp": 0,
+        "fn": 0,
+        "fp": 0,
+        "duplicates": 0,
+        "ignored": 0,
+        "hits": [],
+        "fp_times": []
+      },
+      "hand_sos": {
+        "tp": 0,
+        "fn": 0,
+        "fp": 0,
+        "duplicates": 0,
+        "ignored": 0,
+        "hits": [],
+        "fp_times": []
+      },
+      "pose_sos": {
+        "tp": 0,
+        "fn": 0,
+        "fp": 0,
+        "duplicates": 0,
+        "ignored": 0,
+        "hits": [],
+        "fp_times": []
+      }
+    },
+    "negative4.avi": {
+      "fall": {
+        "tp": 0,
+        "fn": 0,
+        "fp": 0,
+        "duplicates": 0,
+        "ignored": 0,
+        "hits": [],
+        "fp_times": []
+      },
+      "hand_sos": {
+        "tp": 0,
+        "fn": 0,
+        "fp": 0,
+        "duplicates": 0,
+        "ignored": 0,
+        "hits": [],
+        "fp_times": []
+      },
+      "pose_sos": {
+        "tp": 0,
+        "fn": 0,
+        "fp": 0,
+        "duplicates": 0,
+        "ignored": 0,
+        "hits": [],
+        "fp_times": []
+      }
+    },
+    "negative5.avi": {
+      "fall": {
+        "tp": 0,
+        "fn": 0,
+        "fp": 1,
+        "duplicates": 0,
+        "ignored": 0,
+        "hits": [],
+        "fp_times": [
+          40.11
+        ]
+      },
+      "hand_sos": {
+        "tp": 0,
+        "fn": 0,
+        "fp": 0,
+        "duplicates": 0,
+        "ignored": 0,
+        "hits": [],
+        "fp_times": []
+      },
+      "pose_sos": {
+        "tp": 0,
+        "fn": 0,
+        "fp": 0,
+        "duplicates": 0,
+        "ignored": 0,
+        "hits": [],
+        "fp_times": []
+      }
+    },
+    "negative6.avi": {
+      "fall": {
+        "tp": 0,
+        "fn": 0,
+        "fp": 0,
+        "duplicates": 0,
+        "ignored": 0,
+        "hits": [],
+        "fp_times": []
+      },
+      "hand_sos": {
+        "tp": 0,
+        "fn": 0,
+        "fp": 0,
+        "duplicates": 0,
+        "ignored": 0,
+        "hits": [],
+        "fp_times": []
+      },
+      "pose_sos": {
+        "tp": 0,
+        "fn": 0,
+        "fp": 0,
+        "duplicates": 0,
+        "ignored": 0,
+        "hits": [],
+        "fp_times": []
+      }
+    },
+    "negative7.avi": {
+      "fall": {
+        "tp": 0,
+        "fn": 0,
+        "fp": 0,
+        "duplicates": 0,
+        "ignored": 0,
+        "hits": [],
+        "fp_times": []
+      },
+      "hand_sos": {
+        "tp": 0,
+        "fn": 0,
+        "fp": 0,
+        "duplicates": 0,
+        "ignored": 0,
+        "hits": [],
+        "fp_times": []
+      },
+      "pose_sos": {
+        "tp": 0,
+        "fn": 0,
+        "fp": 0,
+        "duplicates": 0,
+        "ignored": 0,
+        "hits": [],
+        "fp_times": []
+      }
+    }
+  }
+}

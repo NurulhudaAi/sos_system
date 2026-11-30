@@ -1,3 +1,17 @@
+# Evaluation & Regression Suite — 2026-11-30
+
+| Area | File(s) | Change |
+|---|---|---|
+| Eval | `eval/eval_scoring.py`, `eval/eval_folder.py` | Score alerts against timestamped labels (time window + optional person `region`, `ignore` spans, `duplicate_of` clips) and compare with a saved baseline; the runner exits 1 on any lost true positive, new false alarm, or extra duplicate. |
+| Data | `eval/labels/eval_videos/*.json`, `eval/baselines/eval_videos.json` | DRAFT labels for the 19 eval_videos (6 unique positive recordings, 6 clips cut from them, 7 negatives; ~21 min unique) and the first baseline. |
+| Eval | `eval/benchmark_accuracy.py` | Alerts carry the person's normalized centre so labels can tell people apart. |
+| Process | `eval/README.md`, `.github/pull_request_template.md` | How to run the suite, label format and rules, and how to accept a change; PRs that touch detection paste the suite summary. |
+| Tests | `tests/test_eval_scoring.py` | 11 tests for the matching and regression rules. |
+
+Baseline (draft labels): fall 1 TP / 1 FN / 1 FP, hand_sos 1 / 1 / 1, pose_sos 3 / 0 / 1 — 2.9 false alarms per hour per detector.
+
+---
+
 # Fall: Person Behind a Counter — 2026-11-30
 
 | Severity | File(s) | Change |

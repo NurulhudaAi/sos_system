@@ -1,0 +1,11 @@
+{
+  "video": "positive1.mp4",
+  "set": "positive",
+  "status": "draft",
+  "labeled_by": "draft by Claude Code from frame review 2026-11-30; needs a human check",
+  "camera": "",
+  "notes": "Cut from rtsp1.mp4 (same camera and on-screen clock); skipped so events are not counted twice.",
+  "events": [],
+  "ignore": [],
+  "duplicate_of": "rtsp1.mp4"
+}
