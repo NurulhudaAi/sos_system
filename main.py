@@ -78,7 +78,9 @@ from detectors.hands_over_head_detector import HandsOverHeadDetector
 from detectors.object_guardian          import ObjectGuardian
 from pipeline                    import CooldownEngine, ZoneManager, AlertDispatcher, FallSceneVerifier
 from help_request_dispatcher     import HelpRequestDispatcher
-from utils                       import preprocess, Visualizer, add_sos_badge, create_bbox_snapshot_base64, save_annotated_snapshot
+from utils                       import (preprocess, Visualizer, add_sos_badge,
+                                         create_bbox_snapshot_base64, save_annotated_snapshot,
+                                         cleanup_old_snapshots)
 from vlc_stream                  import VLCStreamManager
 from stream_reader               import LatestFrameReader
 import database as db_module
@@ -127,13 +129,39 @@ class KeypointsWrapper:
 from tracker import HungarianTracker, SimpleTracker, SpatialAlertDeduplicator, nms_containment
 
 
+from security import auth_headers, mask_url
+from supervisor import WorkerSupervisor, write_heartbeat
+HEARTBEAT_DIR = ROOT / "logs" / "heartbeat"
+
+# [PROD] Detector health + Keep-Alive HTTP session
+_API_HEALTH = {"consecutive_fail": 0, "total_fail": 0, "last_error": "", "last_ok_ts": 0.0, "last_warn_ts": 0.0}
+_HTTP_SESSION = requests.Session()
+
 def _api(endpoint, frame, timeout=5):
     _,buf=cv2.imencode(".jpg",frame,[cv2.IMWRITE_JPEG_QUALITY,80])
+    err = ""
     try:
-        r=requests.post(DET_URL+endpoint,files={"image":("f.jpg",buf.tobytes(),"image/jpeg")},timeout=timeout)
-        if r.status_code==200: return r.json()
-    except Exception: pass
+        r=_HTTP_SESSION.post(DET_URL+endpoint,files={"image":("f.jpg",buf.tobytes(),"image/jpeg")},
+                             headers=auth_headers(), timeout=timeout)
+        if r.status_code==200:
+            _API_HEALTH["consecutive_fail"] = 0
+            _API_HEALTH["last_ok_ts"] = time.time()
+            return r.json()
+        err = f"HTTP {r.status_code}" + (" (check AI_SERVICE_KEY)" if r.status_code == 401 else "")
+    except Exception as e:
+        err = f"{type(e).__name__}: {e}"[:200]
+    _API_HEALTH["consecutive_fail"] += 1
+    _API_HEALTH["total_fail"] += 1
+    _API_HEALTH["last_error"] = err
+    now = time.time()
+    if _API_HEALTH["consecutive_fail"] >= 3 and now - _API_HEALTH["last_warn_ts"] > 30:
+        _API_HEALTH["last_warn_ts"] = now
+        print(f"[main] [ERROR] Model server {DET_URL}{endpoint} failing "
+              f"({_API_HEALTH['consecutive_fail']} consecutive): {err} — DETECTION IS OFFLINE")
     return {}
+
+def _detector_ok() -> bool:
+    return _API_HEALTH["consecutive_fail"] < 3
 
 def _are_both_arms_over_head(kps, conf_thresh=0.25):
     """Checks if both arms are genuinely raised overhead in a wide V-shape (Pose SOS).
@@ -176,7 +204,8 @@ def main(src:str, port:int=8081, location:str="", cam_id:str="", use_vlc:bool=Fa
     hand_cfg = cfg.get("hand_sos", {})
     source_p = Path(src)
     is_file = source_p.is_file()
-    source_id = str(source_p.resolve()) if is_file else str(src)
+    # [SECURITY] Never store raw RTSP URLs (which contain camera credentials) in source_id / DB / logs
+    source_id = str(source_p.resolve()) if is_file else (cam_id or mask_url(str(src)))
 
     vlc_mgr=None
     if is_file and not use_vlc:
@@ -211,13 +240,15 @@ def main(src:str, port:int=8081, location:str="", cam_id:str="", use_vlc:bool=Fa
     if is_live:
         reader = LatestFrameReader(url, name=source_id[-30:])
         if not reader.start():
-            print(f"[cap] Cannot open: {url}")
+            print(f"[cap] Cannot open: {mask_url(url)}")
             if vlc_mgr: vlc_mgr.stop()
+            if db_module and cam_id:
+                db_module.update_camera_ai_heartbeat(cam_id, "offline", {"reason": "cannot_open_stream"})
             return
     else:
         cap = cv2.VideoCapture(url)
         if not cap.isOpened():
-            print(f"[cap] Cannot open: {url}")
+            print(f"[cap] Cannot open: {mask_url(url)}")
             return
         file_fps = cap.get(cv2.CAP_PROP_FPS) or 25.0
         if file_fps <= 1 or file_fps > 240: file_fps = 25.0
@@ -230,7 +261,7 @@ def main(src:str, port:int=8081, location:str="", cam_id:str="", use_vlc:bool=Fa
     head_d  =HandsOverHeadDetector(cfg.get("hands_over_head",{}))
     obj_grd =ObjectGuardian({**cfg.get("object_guardian",{}), "alert_dir":"alerts"})
     active_cam_id = cam_id or location or "default"
-    zones   =ZoneManager(cam_id=active_cam_id, db=db_module)
+    zones   =ZoneManager(path=str(ROOT / "config/zones.yaml"), cam_id=active_cam_id, db=db_module)
     viz     =Visualizer()
     spatial_dedup = SpatialAlertDeduplicator(radius_norm=0.12, default_cooldown_sec=30.0)
 
@@ -278,6 +309,11 @@ def main(src:str, port:int=8081, location:str="", cam_id:str="", use_vlc:bool=Fa
 
     # [B2] per-track state — ไม่ใช้ hand_d._state global อีกต่อไป
     hand_states: dict[int, int] = {}
+    hand_side_states: dict[int, dict[str, int]] = {}
+    hand_side_miss: dict[int, dict[str, int]] = {}
+    hand_side_step_time: dict[int, dict[str, float]] = {}
+    hand_side_consec3: dict[int, dict[str, int]] = {}
+    track_pos_hist: dict[int, deque] = {}
     hand_miss:   dict[int, int] = {}
     hand_first_seen: dict[int, float] = {}
     hand_temporal_window = max(1, int(hand_cfg.get("temporal_window", 10)))
@@ -310,8 +346,12 @@ def main(src:str, port:int=8081, location:str="", cam_id:str="", use_vlc:bool=Fa
     lost_fall_alerts: list[dict] = []
     fall_stand_count = {}
     FALL_DEBUG_CSV = os.getenv("FALL_DEBUG_CSV", "").lower() in ("1", "true", "yes")
-    _clahe = cv2.createCLAHE(clipLimit=2.0, tileGridSize=(8, 8))
     last_stats_ts = time.time(); frames_done = 0
+    last_retention_ts = time.time()
+    try:
+        cleanup_old_snapshots()
+    except Exception:
+        pass
     s_states=defaultdict(lambda:{"angle_hist":deque(maxlen=TRIG_FRAMES),
                                   "motion_hist":deque(maxlen=TRIG_FRAMES),
                                   "triggered":False,"trigger_time":None,"frames_in_trigger":0})
@@ -319,6 +359,9 @@ def main(src:str, port:int=8081, location:str="", cam_id:str="", use_vlc:bool=Fa
     retry_count = 0
     max_retries = 10
     n=0
+    # [PROD] liveness heartbeat (file for docker healthcheck + DB for dashboards)
+    hb_file = HEARTBEAT_DIR / f"{_safe_name(active_cam_id)}.json"
+    last_hb_file_ts = 0.0; last_hb_db_ts = 0.0; last_hb_status = None
     try:
         while True:
             if is_live:
@@ -347,7 +390,9 @@ def main(src:str, port:int=8081, location:str="", cam_id:str="", use_vlc:bool=Fa
                         except Exception as restart_err:
                             print(f"[ERROR] [VLC] Restart failed: {restart_err}")
                     if retry_count > max_retries:
-                        print(f" [{source_id[-30:]}] Max retries ({max_retries}) reached — exiting")
+                        print(f" [{source_id[-30:]}] Max retries ({max_retries}) reached — exiting (supervisor will restart)")
+                        if db_module and cam_id:
+                            db_module.update_camera_ai_heartbeat(cam_id, "offline", {"reason": "stream_stalled", "stall_s": retry_count * 5})
                         break
                     continue
                 retry_count = 0
@@ -380,19 +425,40 @@ def main(src:str, port:int=8081, location:str="", cam_id:str="", use_vlc:bool=Fa
                       f"latency {time.time()-frame_ts:.2f}s")
                 last_stats_ts = time.time(); frames_done = 0
 
-            rgb=cv2.cvtColor(frame,cv2.COLOR_BGR2RGB)
-            # [RTSP FIX] CLAHE preprocessing — applied per-person crop below
-            # (full-frame hand detection removed: MediaPipe can't find small
-            # hands in a 1920×1080 RTSP frame; per-person crop + resize ≥256px
-            # is required — same approach as eval_harness_full.py)
-            lab=cv2.cvtColor(frame,cv2.COLOR_BGR2LAB)
-            lab[:,:,0]=_clahe.apply(lab[:,:,0])
-            frame_clahe=cv2.cvtColor(lab,cv2.COLOR_LAB2BGR)
+            # [PROD] Heartbeat: file every 10s, DB every 60s or on status change
+            _hb_now = time.time()
+            if _hb_now - last_hb_file_ts >= 10.0:
+                last_hb_file_ts = _hb_now
+                hb_status = "online" if _detector_ok() else "degraded"
+                hb_info = {
+                    "source": source_id[-60:] if is_file else (cam_id or location),
+                    "detector_ok": _detector_ok(),
+                    "detector_error": _API_HEALTH["last_error"] if not _detector_ok() else "",
+                    "reconnects": getattr(reader, "reconnects", 0) if reader else 0,
+                    "latency_s": round(_hb_now - frame_ts, 2) if is_live else None,
+                    "pid": os.getpid(),
+                }
+                write_heartbeat(hb_file, {"ts": _hb_now, "status": hb_status, **hb_info})
+                if db_module and cam_id and (hb_status != last_hb_status or _hb_now - last_hb_db_ts >= 60.0):
+                    if hb_status != last_hb_status and hb_status == "degraded":
+                        print(f"[{source_id[-30:]}] [ERROR] Camera DEGRADED — detector unavailable: {_API_HEALTH['last_error']}")
+                    last_hb_db_ts = _hb_now; last_hb_status = hb_status
+                    db_module.update_camera_ai_heartbeat(cam_id, hb_status, hb_info)
 
-            # Periodic check for dynamic signal_config updates in DB (every 10s)
+            # Periodic check for dynamic signal_config & zone updates in DB (every 10s)
             now_loop_t = time.time()
+            if now_loop_t - last_retention_ts >= 3600.0:
+                last_retention_ts = now_loop_t
+                try:
+                    cleanup_old_snapshots()
+                except Exception:
+                    pass
             if db_module and (now_loop_t - last_cfg_refresh_ts > 10.0):
                 last_cfg_refresh_ts = now_loop_t
+                try:
+                    zones.refresh_from_db()  # [PROD] cross-process zone hot-reload
+                except Exception as _ze:
+                    logger.debug(f"zone refresh failed: {_ze}")
                 try:
                     new_sig_cfg = db_module.get_camera_signal_config(active_cam_id)
                     if new_sig_cfg != current_signal_cfg:
@@ -438,10 +504,13 @@ def main(src:str, port:int=8081, location:str="", cam_id:str="", use_vlc:bool=Fa
                     for d in assigned
                 ]
             else:
+                tracker.update([])  # [FIX] advance `lost` counter & prune expired tracks even on empty frames
                 assigned=[]
                 boxes=None; kpts=None; posture_by_idx=[]
 
-            zones.update_auto_furniture(odets, w, h)
+            zones.update_auto_furniture(
+                odets, w, h, person_bboxes=[d["bbox"] for d in assigned] if assigned else None
+            )
 
             # ── Object Guardian (Gated by DB signal_config) ──────────────
             if obj_active:
@@ -450,12 +519,13 @@ def main(src:str, port:int=8081, location:str="", cam_id:str="", use_vlc:bool=Fa
                     ocx, ocy = (obbox[0] + obbox[2]) / 2 / max(1, w), (obbox[1] + obbox[3]) / 2 / max(1, h)
                     if not zones.in_zone(ocx, ocy, detector_type="object_guardian"):
                         continue
+                    matched_obj_zone = zones.zone_name_at(ocx, ocy, detector_type="object_guardian")
                     # [W5] ส่ง insert_object_event ให้ตรงกับ signature จริงใน database.py
                     try:
                         insert_object_event(
                             event_type         = oa.get("event_type", "object_event"),
                             source_id          = source_id,
-                            location           = location,
+                            location           = matched_obj_zone or location or active_cam_id,
                             track_id           = oa.get("track_id"),
                             person_track_id    = oa.get("person_track_id") or oa.get("owner_track_id") or oa.get("suspect_track_id"),
                             class_name         = oa.get("class_name", ""),
@@ -478,46 +548,53 @@ def main(src:str, port:int=8081, location:str="", cam_id:str="", use_vlc:bool=Fa
             # ผลคือ progress ของ state machine (เช่น hand_sos state 2 ใกล้จะถึง 3) หายไป
             # กลางคันบ่อยๆ โดยไม่จำเป็น → เปลี่ยนมาเช็คจาก tracker.tracks แทน เพื่อให้
             # cleanup ยึด grace period เดียวกับที่ tracker ใช้จริง
-            if boxes and boxes.id:
-                alive = set(tracker.tracks.keys())
-                known_tracks = (
-                    set(fall_d._was_upright.keys())
-                    | set(fall_d._since.keys())
-                    | set(fall_d._hist.keys())
-                    | set(hand_states.keys())
-                    | set(head_d._since.keys())
-                    | set(active_fall_alerts.keys())
-                    | set(fall_ev.keys())
-                )
-                dropped = known_tracks - alive
-                for tid in dropped:
-                    fall_d.cleanup_track(tid)  # [FIX] previously missing — stale fall
-                    head_d.cleanup_track(tid)
-                    # Post-alert departure / lost subject check (Action Plan)
-                    if tid in active_fall_alerts:
-                        af = active_fall_alerts.pop(tid)
-                        if af.get("recovered") and db_module and af.get("uuid"):
-                            try:
-                                db_module.update_incident_notes(
-                                    af["uuid"],
-                                    notes=f"Subject recovered and safely departed the scene at t={frame_ts:.1f}s",
-                                    extra_meta={"post_event_status": "RECOVERED_AND_DEPARTED"}
-                                )
-                                print(f"  [ACTION] tid={tid} safely left camera view after recovery (uuid={af['uuid'][:8]})")
-                            except Exception:
-                                pass
-                        elif not af.get("recovered") and not af.get("unknown_marked") and af.get("uuid"):
-                            af["lost_ts"] = frame_ts
-                            af["old_tid"] = tid
-                            lost_fall_alerts.append(af)
-                            print(f"  [WARN] tid={tid} lost while fallen at t={frame_ts:.1f}s — holding in re-link buffer (uuid={af['uuid'][:8]})")
-                    fall_first_down_ts.pop(tid, None)
-                    fall_stand_count.pop(tid, None)
-                    for d in [hand_states, hand_miss, hand_ev, fall_ev, hand_bc, hand_bf,
+            # [FIX] Run track cleanup EVERY frame (even when 0 people are detected) so
+            # disappeared fallen subjects transition to `lost_fall_alerts` -> `Unknown`
+            # on schedule and per-track dicts never leak memory.
+            alive = set(tracker.tracks.keys())
+            known_tracks = (
+                set(fall_d._was_upright.keys())
+                | set(fall_d._since.keys())
+                | set(fall_d._hist.keys())
+                | set(hand_states.keys())
+                | set(head_d._since.keys())
+                | set(active_fall_alerts.keys())
+                | set(fall_ev.keys())
+                | set(s_states.keys())
+                | set(track_prev_center.keys())
+                | set(_fall_last_event_ts.keys())
+                | set(hand_state1_time.keys())
+            )
+            dropped = known_tracks - alive
+            for tid in dropped:
+                fall_d.cleanup_track(tid)
+                head_d.cleanup_track(tid)
+                if tid in active_fall_alerts:
+                    af = active_fall_alerts.pop(tid)
+                    if af.get("recovered") and db_module and af.get("uuid"):
+                        try:
+                            db_module.update_incident_notes(
+                                af["uuid"],
+                                notes=f"Subject recovered and safely departed the scene at t={frame_ts:.1f}s",
+                                extra_meta={"post_event_status": "RECOVERED_AND_DEPARTED"}
+                            )
+                            print(f"  [ACTION] tid={tid} safely left camera view after recovery (uuid={af['uuid'][:8]})")
+                        except Exception:
+                            pass
+                    elif not af.get("recovered") and not af.get("unknown_marked") and af.get("uuid"):
+                        af["lost_ts"] = frame_ts
+                        af["old_tid"] = tid
+                        lost_fall_alerts.append(af)
+                        print(f"  [WARN] tid={tid} lost while fallen at t={frame_ts:.1f}s — holding in re-link buffer (uuid={af['uuid'][:8]})")
+                fall_first_down_ts.pop(tid, None)
+                fall_stand_count.pop(tid, None)
+                for d in [hand_states, hand_side_states, hand_side_miss, hand_side_step_time,
+                          hand_side_consec3, track_pos_hist, hand_miss, hand_ev, fall_ev, hand_bc, hand_bf,
                           hand_bt, fall_bc, fall_bf, fall_bt, hand_first_seen, hand_consec3,
-                          _hand_last_event_ts, _pose_last_event_ts, hand_step_time]:
-                        d.pop(tid, None)
-                    hand_recent_sos.pop(tid, None)
+                          _hand_last_event_ts, _pose_last_event_ts, hand_step_time,
+                          s_states, track_prev_center, _fall_last_event_ts, hand_state1_time]:
+                    d.pop(tid, None)
+                hand_recent_sos.pop(tid, None)
 
             if boxes and kpts and kpts.data:
                 all_frame_tracks = [
@@ -536,11 +613,14 @@ def main(src:str, port:int=8081, location:str="", cam_id:str="", use_vlc:bool=Fa
                     kp=kpts.data[i].cpu().numpy()
                     x1,y1,x2,y2=bbox
                     cx, cy = (x1+x2)/2/max(1, w), (y1+y2)/2/max(1, h)
-                    if not zones.in_zone(cx, cy): continue
+                    in_fall_zone = zones.in_zone(cx, cy, detector_type="fall")
+                    in_pose_zone = zones.in_zone(cx, cy, detector_type="pose_sos")
+                    in_hand_zone = zones.in_zone(cx, cy, detector_type="hand_sos")
+                    if not (in_fall_zone or in_pose_zone or in_hand_zone):
+                        continue
 
                     # ── Fall Detection (Zone-gated, Auto-Furniture, & Stage-2 FallSceneVerifier) ──
                     posture_class, posture_conf = posture_by_idx[i] if i < len(posture_by_idx) else (None, 0.0)
-                    in_fall_zone = zones.in_zone(cx, cy, detector_type="fall")
                     if fall_active and in_fall_zone:
                         fr=fall_d.process(tid,kp,bbox,h,w,
                                            posture_class=posture_class,
@@ -577,10 +657,14 @@ def main(src:str, port:int=8081, location:str="", cam_id:str="", use_vlc:bool=Fa
                     now_t = frame_ts  # [QA-P0-4] frame time, not processing time
                     prev_c_info = track_prev_center.get(tid)
                     track_prev_center[tid] = (cx, cy, now_t)
-                    vel_px_s = 0.0
-                    if prev_c_info:
-                        dt = max(1e-3, now_t - prev_c_info[2])
-                        vel_px_s = (((cx - prev_c_info[0])**2 + (cy - prev_c_info[1])**2)**0.5) / dt
+                    phist = track_pos_hist.setdefault(tid, deque(maxlen=40))
+                    phist.append((cx, cy, now_t))
+                    while len(phist) > 2 and (now_t - phist[0][2]) > 1.25:
+                        phist.popleft()
+                    vel_norm_s = 0.0
+                    if len(phist) >= 2 and (now_t - phist[0][2]) >= 0.65:
+                        dt_w = max(1e-3, now_t - phist[0][2])
+                        vel_norm_s = (((cx - phist[0][0])**2 + (cy - phist[0][1])**2)**0.5) / dt_w
 
                     # Spatial Re-Link: if camera stuttered/occluded and subject reappeared with new tid
                     if tid not in active_fall_alerts and lost_fall_alerts:
@@ -650,28 +734,35 @@ def main(src:str, port:int=8081, location:str="", cam_id:str="", use_vlc:bool=Fa
                         (fr.get("bbox_ratio") is not None and float(fr.get("bbox_ratio")) > 1.2)
                     )
                     recently_fallen = (now_t - _fall_last_event_ts.get(tid, -1e9)) < 25.0
-                    # Suppress if moving rapidly (running > 0.45 frame_h/s, not normal stepping/gesturing)
-                    is_moving_fast = (vel_px_s / max(1.0, float(h))) > 0.45
+                    # Suppress Hand SOS if walking briskly across the frame (>8.5% frame span/s over 0.7-1.2s window)
+                    is_moving_fast = vel_norm_s > 0.085
 
                     # ── Distance-Adaptive Scale & Pose SOS Processing ────
                     bbox_h = max(0.0, float(bbox[3] - bbox[1]))
                     is_distant = bool(bbox_h < 350.0)
 
-                    in_pose_zone = zones.in_zone(cx, cy, detector_type="pose_sos")
                     head_res = {}
-                    if pose_active and in_pose_zone and not fall_ev.get(tid) and not (fr.get("is_fallen") or fr.get("danger_lying")):
+                    if (
+                        pose_active
+                        and in_pose_zone
+                        and not fall_ev.get(tid)
+                        and not is_lying
+                        and not is_moving_fast
+                        and not (fr.get("is_fallen") or fr.get("danger_lying"))
+                    ):
                         head_res = head_d.process(tid, kp, h, w, timestamp=now_t)
 
+                    # [FIX] Always initialize `hs` per person so Pose SOS never hits
+                    # UnboundLocalError or reads a previous person's `hs` value.
+                    hs = 0
                     # Suppress Hand SOS if disabled by signal_config, both arms overhead (Pose SOS), fallen, lying, or moving fast
                     if (not hand_active) or both_overhead or fall_ev.get(tid) or is_lying or recently_fallen or is_moving_fast:
                         hand_states[tid] = 0
+                        hand_side_states[tid] = {"left": 0, "right": 0}
+                        hand_side_consec3[tid] = {"left": 0, "right": 0}
                         hand_consec3[tid] = 0
                         hand_recent_sos[tid].clear()
                     else:
-                        in_hand_zone = zones.in_zone(cx, cy, detector_type="hand_sos")
-                        prev_hs = hand_states.get(tid, 0)
-                        hs = prev_hs
-                        hdet = False
                         if tid not in hand_first_seen:
                             hand_first_seen[tid] = now_t
                         x1, y1, x2, y2 = bbox
@@ -679,43 +770,51 @@ def main(src:str, port:int=8081, location:str="", cam_id:str="", use_vlc:bool=Fa
                         track_age_sec = now_t - hand_first_seen[tid]
                         hand_eligible = (
                             in_hand_zone and
+                            conf >= 0.25 and
+                            bbox_h >= 0.14 * float(h) and
                             bbox_area_norm >= hand_min_bbox_area_norm and
                             track_age_sec >= hand_min_track_age_seconds
                         )
+                        side_states = hand_side_states.setdefault(tid, {"left": 0, "right": 0})
+                        side_miss = hand_side_miss.setdefault(tid, {"left": 0, "right": 0})
+                        side_t = hand_side_step_time.setdefault(tid, {"left": now_t, "right": now_t})
+                        side_c3 = hand_side_consec3.setdefault(tid, {"left": 0, "right": 0})
+                        by_side = {}
                         try:
                             if hand_eligible:
-                                hand_lms = hand_d.process_wrist_crop(frame_clahe, kp, h, w, bbox=bbox)
-                                if hand_lms:
-                                    hl = hand_lms[0]
-                                    hdet = True
-                                    hs = hand_d.check_sos_step(hs, hl)
-                        except Exception: pass
+                                by_side = hand_d.process_wrist_crops_by_side(clean_frame, kp, h, w)
+                        except Exception:
+                            by_side = {}
 
-                        # Step transition: allow up to 3.5s per step
-                        if hs != prev_hs:
-                            hand_step_time[tid] = now_t
-                        elif hs >= 1:
-                            if now_t - hand_step_time.get(tid, now_t) > 3.5:
-                                hs = 0
-                                hand_consec3[tid] = 0
+                        for sname in ("right", "left"):
+                            prev_s = side_states[sname]
+                            cur_s = prev_s
+                            hl_s = by_side.get(sname)
+                            if hl_s is not None:
+                                cur_s = hand_d.check_sos_step(cur_s, hl_s)
+                                side_miss[sname] = 0
+                            else:
+                                side_miss[sname] += 1
+                                if side_miss[sname] >= GRACE_FRAMES:
+                                    cur_s = max(0, cur_s - 1)
+                                    side_miss[sname] = 0
+                            if cur_s != prev_s:
+                                side_t[sname] = now_t
+                            elif cur_s >= 1 and (now_t - side_t.get(sname, now_t)) > 2.8:
+                                cur_s = 0
+                                side_c3[sname] = 0
+                            side_states[sname] = cur_s
+                            is_fist_s = bool(hl_s is not None and cur_s == 3 and not hand_d._palm_open(hl_s) and hand_d._fingers_closed(hl_s))
+                            if is_fist_s:
+                                side_c3[sname] += 1
+                            elif hl_s is not None:
+                                side_c3[sname] = 0
 
-                        if hdet:
-                            hand_miss[tid] = 0
-                        else:
-                            hand_miss[tid] = hand_miss.get(tid, 0) + 1
-                            if hand_miss[tid] >= GRACE_FRAMES:
-                                hs = max(0, hs - 1)
-                                hand_miss[tid] = 0
-                        # [FIX-FP] นับ state=3 ต่อเนื่อง — ต้องเป็นท่ากำหมัดจริง (นิ้วปิด และไม่ใช่แบมือ)
-                        is_fist_now = bool(hdet and hs == 3 and not hand_d._palm_open(hl) and hand_d._fingers_closed(hl))
-                        if is_fist_now:
-                            hand_consec3[tid] = hand_consec3.get(tid, 0) + 1
-                        elif hdet:
-                            # Only reset if hand is actually detected but is not a fist (e.g. open palm)
-                            hand_consec3[tid] = 0
-                        # If not hdet, keep hand_consec3 (grace for distance flicker)
-                        consec_ok = hand_consec3.get(tid, 0) >= MIN_CONSEC3
-                        is_sos_frame = bool(hs == 3 and hand_eligible and consec_ok)
+                        hs = max(side_states["left"], side_states["right"])
+                        hand_states[tid] = hs
+                        hand_consec3[tid] = max(side_c3["left"], side_c3["right"])
+                        has_live_sos_fist = bool(hs == 3 and hand_consec3[tid] >= MIN_CONSEC3)
+                        is_sos_frame = bool(hand_eligible and has_live_sos_fist)
                         recent_sos = hand_recent_sos[tid]
                         recent_sos.append(is_sos_frame)
                         sos_hits = sum(1 for ok in recent_sos if ok)
@@ -728,8 +827,11 @@ def main(src:str, port:int=8081, location:str="", cam_id:str="", use_vlc:bool=Fa
                         # ── Multi-Modal Hand SOS Dispatch ──
                         if sos_confirmed and not fall_ev.get(tid) and not is_lying and not recently_fallen:
                             can_emit = (now_t - _hand_last_event_ts.get(tid, -1e9)) >= hand_cooldown_seconds
-                            is_spatial_hand_dup = spatial_dedup.should_suppress("hand_sos", cx, cy, now_t, cooldown_sec=hand_cooldown_seconds)
-                            if can_emit and not hand_ev.get(tid) and not is_spatial_hand_dup:
+                            if (
+                                can_emit
+                                and not hand_ev.get(tid)
+                                and not spatial_dedup.should_suppress("hand_sos", cx, cy, now_t, cooldown_sec=hand_cooldown_seconds)
+                            ):
                                 is_pose_fused = bool(
                                     head_res.get("time_held", 0.0) >= 1.0 or
                                     (now_t - _pose_last_event_ts.get(tid, -1e9)) < 10.0
@@ -758,27 +860,29 @@ def main(src:str, port:int=8081, location:str="", cam_id:str="", use_vlc:bool=Fa
                                         "is_multi_modal": is_pose_fused,
                                     },
                                     all_tracks=None,
-                                    status_code=500 if is_pose_fused else 200,
                                 )
-                                raw_b64 = b64_snap.split(",", 1)[1] if "," in b64_snap else b64_snap
                                 ev_uuid = str(uuid.uuid4())
                                 iso_ts = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
+                                matched_hand_zone = zones.zone_name_at(cx, cy, detector_type="hand_sos")
+                                inc_hand_zone = matched_hand_zone or location or active_cam_id or "Unknown"
                                 try:
                                     insert_incident(
                                         event_uuid     = ev_uuid,
                                         detection_type = "Gesture",
-                                        zone           = location,
+                                        zone           = inc_hand_zone,
                                         confidence     = ev_conf,
                                         timestamp      = iso_ts,
                                         severity       = ev_sev,
                                         metadata       = {
+                                            "cameraId":         active_cam_id,
                                             "source_id":        source_id,
+                                            "location":         location,
+                                            "zone_name":        matched_hand_zone,
                                             "track_id":         tid,
                                             "originalSeverity": ev_sev_int,
                                             "severity_name":    ev_sev.upper(),
                                             "snapshotUrl":      b64_snap,
-                                            "snapshot_base64":  raw_b64,
-                                            "imagePath":        snap_file or b64_snap,
+                                            "imagePath":        snap_file,
                                             "snapshot_file":    snap_file,
                                             "gesture":          ev_type,
                                             "fused_signals":    ["hand_sos", "pose_sos"] if is_pose_fused else ["hand_sos"],
@@ -810,6 +914,8 @@ def main(src:str, port:int=8081, location:str="", cam_id:str="", use_vlc:bool=Fa
                                 if is_pose_fused:
                                     _pose_last_event_ts[tid] = now_t  # Suppress duplicate pose alert
                                 hand_states[tid] = 0
+                                hand_side_states[tid] = {"left": 0, "right": 0}
+                                hand_side_consec3[tid] = {"left": 0, "right": 0}
                                 hand_consec3[tid] = 0
                                 hand_recent_sos[tid].clear()
                                 hand_ev[tid] = True
@@ -820,9 +926,13 @@ def main(src:str, port:int=8081, location:str="", cam_id:str="", use_vlc:bool=Fa
                     # ── Multi-Modal Pose SOS Dispatch (Option 1: Triangle / Option 2: Hands Up) ──
                     if pose_active and in_pose_zone and not fall_ev.get(tid) and not (fr.get("is_fallen") or fr.get("danger_lying")):
                         can_emit_pose = (now_t - _pose_last_event_ts.get(tid, -1e9)) >= pose_cooldown_seconds
-                        is_spatial_pose_dup = spatial_dedup.should_suppress("pose_sos", cx, cy, now_t, cooldown_sec=pose_cooldown_seconds)
-                        hand_recently_emitted = (now_t - _hand_last_event_ts.get(tid, -1e9)) < 10.0
-                        if head_res.get("triggered") and can_emit_pose and not is_spatial_pose_dup and not hand_recently_emitted:
+                        hand_recently_emitted = (now_t - _hand_last_event_ts.get(tid, -1e9)) < 3.0
+                        if (
+                            head_res.get("triggered")
+                            and can_emit_pose
+                            and not hand_recently_emitted
+                            and not spatial_dedup.should_suppress("pose_sos", cx, cy, now_t, cooldown_sec=pose_cooldown_seconds)
+                        ):
                             is_hand_co_active = bool(hs >= 1 or hand_consec3.get(tid, 0) >= 1)
                             held_s = head_res.get('time_held', 0.0)
                             g_opt = head_res.get('gesture_option', 'hands_overhead_v')
@@ -853,28 +963,30 @@ def main(src:str, port:int=8081, location:str="", cam_id:str="", use_vlc:bool=Fa
                                     "is_multi_modal": is_hand_co_active,
                                 },
                                 all_tracks=None,
-                                status_code=500 if is_hand_co_active else 200,
                             )
-                            raw_b64 = b64_snap.split(",", 1)[1] if "," in b64_snap else b64_snap
                             ev_uuid = str(uuid.uuid4())
                             iso_ts = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
+                            matched_pose_zone = zones.zone_name_at(cx, cy, detector_type="pose_sos")
+                            inc_pose_zone = matched_pose_zone or location or active_cam_id or "Unknown"
                             try:
                                 insert_incident(
                                     event_uuid     = ev_uuid,
                                     detection_type = "Gesture",
-                                    zone           = location,
+                                    zone           = inc_pose_zone,
                                     confidence     = ev_conf,
                                     timestamp      = iso_ts,
                                     severity       = ev_sev,
                                     metadata       = {
+                                        "cameraId":          active_cam_id,
                                         "source_id":         source_id,
+                                        "location":          location,
+                                        "zone_name":         matched_pose_zone,
                                         "track_id":          tid,
                                         "originalSeverity":  ev_sev_int,
                                         "severity_name":     ev_sev.upper(),
                                         "person_confidence": conf,
                                         "snapshotUrl":       b64_snap,
-                                        "snapshot_base64":   raw_b64,
-                                        "imagePath":         snap_file or b64_snap,
+                                        "imagePath":         snap_file,
                                         "snapshot_file":     snap_file,
                                         "gesture":           g_opt,
                                         "fused_signals":     ["pose_sos", "hand_sos"] if is_hand_co_active else ["pose_sos"],
@@ -962,22 +1074,21 @@ def main(src:str, port:int=8081, location:str="", cam_id:str="", use_vlc:bool=Fa
                                 prev_ts is not None
                                 and (now_t - prev_ts) < dedup_window
                             )
-                            is_spatial_dup = spatial_dedup.should_suppress("fall", cx, cy, now_t, cooldown_sec=dedup_window)
-
-                            if is_flap or is_spatial_dup:
+                            if is_flap or fall_ev.get(tid):
+                                fall_ev[tid] = True
+                            elif spatial_dedup.should_suppress("fall", cx, cy, now_t, cooldown_sec=dedup_window):
                                 logger.debug(
-                                    "[FALL-DEDUP] tid=%d: suppressed flapping/spatial duplicate alert "
-                                    "(is_flap=%s, is_spatial=%s)",
-                                    tid, is_flap, is_spatial_dup,
+                                    "[FALL-DEDUP] tid=%d: suppressed spatial duplicate alert",
+                                    tid,
                                 )
                                 fall_ev[tid] = True
-                            elif not fall_ev.get(tid):
+                            else:
                                 fall_bc[tid] = conf; fall_bt[tid] = now_time
                                 event_conf = fr.get("event_confidence") or (0.95 if is_critical else 0.88)
                                 ex = {
                                     "track_id": tid, "source": source_id, "location": location,
                                     "recovered_quickly": fr.get("recovered_quickly"), "fall_result": fr,
-                                    "flags": flags if 'flags' in locals() else []
+                                    "flags": []
                                 }
                                 if is_critical: ex["critical"] = True
                                 if esc: ex["auto_escalated_immobile"] = True
@@ -1003,27 +1114,29 @@ def main(src:str, port:int=8081, location:str="", cam_id:str="", use_vlc:bool=Fa
                                     },
                                     all_tracks=None,
                                 )
-                                raw_b64 = b64_snap.split(",", 1)[1] if "," in b64_snap else b64_snap
                                 ev_uuid = str(uuid.uuid4())
                                 iso_ts = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
+                                matched_fall_zone = zones.zone_name_at(cx, cy, detector_type="fall")
+                                inc_fall_zone = matched_fall_zone or location or active_cam_id or "Unknown"
                                 try:
                                     insert_incident(
                                         event_uuid     = ev_uuid,
                                         detection_type = "Fall",
-                                        zone           = location,
+                                        zone           = inc_fall_zone,
                                         confidence     = event_conf,
                                         timestamp      = iso_ts,
                                         severity       = sev_str,
                                         metadata       = {
                                             **ex,
+                                            "cameraId":          active_cam_id,
+                                            "zone_name":         matched_fall_zone,
                                             "originalSeverity":  int(lv),
                                             "severity_name":     ln,
                                             "source_id":         source_id,
                                             "track_id":          tid,
                                             "person_confidence": conf,
                                             "snapshotUrl":       b64_snap,
-                                            "snapshot_base64":   raw_b64,
-                                            "imagePath":         snap_file or b64_snap,
+                                            "imagePath":         snap_file,
                                             "snapshot_file":     snap_file,
                                             "bbox":              [int(v) for v in bbox],
                                             "bbox_norm":         [round(bbox[0]/w, 4), round(bbox[1]/h, 4), round(bbox[2]/w, 4), round(bbox[3]/h, 4)],
@@ -1136,12 +1249,20 @@ def main(src:str, port:int=8081, location:str="", cam_id:str="", use_vlc:bool=Fa
         if reader is not None: reader.release()
         hand_d.release()
         if vlc_mgr: vlc_mgr.stop()
+        try: help_disp.shutdown(wait=True)  # [PROD] flush queued webhooks before exit
+        except Exception: pass
         print(f"[{source_id[-30:]}] Done.")
 
 def run_source(s):
+    # [PROD] SIGTERM from supervisor/docker → KeyboardInterrupt so main()'s
+    # finally-block runs (releases stream, flushes queued webhooks).
+    import signal
+    def _term(signum, frame): raise KeyboardInterrupt
+    try: signal.signal(signal.SIGTERM, _term)
+    except Exception: pass
     try:
         silence_stream_noise()
-        cid = s.get("id") or s.get("code") or ""
+        cid = s.get("cam_id") if "cam_id" in s else (s.get("code") or s.get("id") or "")
         main(
             s["path"],
             port=s.get("port", 8081),
@@ -1184,6 +1305,7 @@ if __name__=="__main__":
                 continue
             sources.append({
                 "id": c.get("code") or f"cam_{i+1}",
+                "cam_id": c.get("code") or c.get("id") or "",
                 "path": c["path"],
                 "location": c.get("location") or c.get("name", ""),
                 "port": args.port + i,
@@ -1196,10 +1318,11 @@ if __name__=="__main__":
     elif args.source:
         p = Path(args.source)
         loc = args.location or (p.stem if p.exists() else "stream")
-        target_cam = args.cam_id or ""
-        sig_cfg = db_module.get_camera_signal_config(target_cam) if (target_cam and db_module) else None
+        lookup_cam = args.cam_id or args.location or (p.stem if p.exists() else "")
+        sig_cfg = db_module.get_camera_signal_config(lookup_cam) if (lookup_cam and db_module) else None
         sources.append({
-            "id": args.cam_id or "source_1",
+            "id": args.cam_id or loc or "source_1",
+            "cam_id": args.cam_id or "",
             "path": args.source,
             "location": loc,
             "port": args.port,
@@ -1220,6 +1343,7 @@ if __name__=="__main__":
         for i, v in enumerate(vids):
             sources.append({
                 "id": f"cam_{i+1}",
+                "cam_id": "",
                 "path": str(v),
                 "location": v.stem,
                 "port": args.port + i,
@@ -1253,16 +1377,35 @@ if __name__=="__main__":
     for s in sources:
         print(f"  [OK] {s.get('id','?'):20} | {s.get('location','?'):15} | port {s.get('port',8081)}")
     print(f"{'='*60}\n")
-    procs=[]
-    for s in sources:
-        p=multiprocessing.Process(target=run_source,args=(s,))
-        p.daemon=False; p.start(); procs.append((s,p))
+    # [PROD] Supervisor restarts dead camera workers (with backoff) instead of
+    # silently losing coverage when one camera process exits.
+    import signal
+    def _on_sigterm(signum, frame):  # docker stop → graceful shutdown
+        raise KeyboardInterrupt
+    signal.signal(signal.SIGTERM, _on_sigterm)
+
+    def _spawn(s):
+        p = multiprocessing.Process(target=run_source, args=(s,), name=f"cam-{s.get('id','?')}")
+        p.daemon = False
+        return p
+
+    def _on_exit(s, exitcode, will_restart):
+        if s.get("id") and db_module and not Path(str(s.get("path",""))).is_file():
+            try:
+                db_module.update_camera_ai_heartbeat(
+                    str(s["id"]), "offline",
+                    {"reason": "worker_exited", "exitcode": exitcode, "will_restart": will_restart})
+            except Exception:
+                pass
+
+    sup = WorkerSupervisor(
+        sources, _spawn, heartbeat_path=HEARTBEAT_DIR / "_supervisor.json",
+        on_worker_exit=_on_exit,
+        worker_heartbeat_fn=lambda s: HEARTBEAT_DIR / f"{_safe_name(s.get('id') or s.get('code') or s.get('location') or 'default')}.json",
+    )
     try:
-        while True:
-            if not any(p.is_alive() for _,p in procs): print("All done"); break
-            time.sleep(5)
+        sup.run(interval=5.0)
     except KeyboardInterrupt: print("\nStopping …")
     finally:
-        for _,p in procs:
-            if p.is_alive(): p.terminate()
+        sup.stop(timeout=15.0)
         print("Main exiting.")

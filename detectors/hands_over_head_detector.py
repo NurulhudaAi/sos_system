@@ -129,10 +129,12 @@ class HandsOverHeadDetector:
         l_hip = _kp(kps, L_HIP)
         r_hip = _kp(kps, R_HIP)
 
-        # Check visibility — need both wrists + at least one reference point
+        # Check visibility — need both wrists + visible head keypoint + shoulder reference
+        head_pts = [_kp(kps, i) for i in (0, 1, 2, 3, 4) if _vis(_kp(kps, i), self.min_kp_conf)]
         wrists_visible = _vis(l_wrist, self.min_kp_conf) and _vis(r_wrist, self.min_kp_conf)
-        has_reference = (_vis(nose, self.min_kp_conf) or
-                        (_vis(l_shoulder, self.min_kp_conf) and _vis(r_shoulder, self.min_kp_conf)))
+        has_reference = bool(head_pts) and (
+            _vis(l_shoulder, self.min_kp_conf) and _vis(r_shoulder, self.min_kp_conf)
+        )
 
         if not wrists_visible or not has_reference:
             gap = now - self._last_detected.get(tid, -1e9)

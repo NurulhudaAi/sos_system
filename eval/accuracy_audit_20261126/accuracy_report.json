@@ -1,0 +1,1520 @@
+{
+  "evaluated_at": "2026-11-26T19:42:59.443419",
+  "wall_clock_seconds": 2528.7,
+  "total_video_seconds": 2308.1,
+  "false_alarms_per_hour": 70.19,
+  "combined_metrics": {
+    "Fall": {
+      "TP": 5,
+      "FP": 4,
+      "FN": 4,
+      "precision_pct": 55.6,
+      "recall_pct": 55.6,
+      "f1_pct": 55.6
+    },
+    "Hand_SOS": {
+      "TP": 2,
+      "FP": 41,
+      "FN": 1,
+      "precision_pct": 4.7,
+      "recall_pct": 66.7,
+      "f1_pct": 8.7
+    },
+    "Pose_SOS": {
+      "TP": 0,
+      "FP": 0,
+      "FN": 3,
+      "precision_pct": 100.0,
+      "recall_pct": 0.0,
+      "f1_pct": 0.0
+    }
+  },
+  "suite_cctv_7": {
+    "metrics": {
+      "Fall": {
+        "TP": 3,
+        "FP": 4,
+        "FN": 1,
+        "TN": 21
+      },
+      "Pose_SOS": {
+        "TP": 0,
+        "FP": 0,
+        "FN": 3,
+        "TN": 21
+      },
+      "Hand_SOS": {
+        "TP": 0,
+        "FP": 41,
+        "FN": 0,
+        "TN": 21
+      }
+    },
+    "chronology": [
+      {
+        "video": "C1-FL1-Lift.avi",
+        "detector": "Fall",
+        "verdict": "FP",
+        "t": 137.32,
+        "label": "FALL [tid=0] 66deg down=10.0s",
+        "note": "Unexpected fall alert"
+      },
+      {
+        "video": "C1-FL1-Lift.avi",
+        "detector": "Fall",
+        "verdict": "FP",
+        "t": 257.06,
+        "label": "FALL [tid=13] 57deg down=10.0s",
+        "note": "Unexpected fall alert"
+      },
+      {
+        "video": "C1-FL1-Lift.avi",
+        "detector": "Fall",
+        "verdict": "FP",
+        "t": 287.06,
+        "label": "FALL [tid=0] 66deg down=10.9s",
+        "note": "Unexpected fall alert"
+      },
+      {
+        "video": "C1-FL1-Lift.avi",
+        "detector": "Fall",
+        "verdict": "TP",
+        "t": 320.45,
+        "label": "FALL [tid=2] 2deg down=10.0s",
+        "note": "Subject falls and remains on floor"
+      },
+      {
+        "video": "C1-FL1-Lift.avi",
+        "detector": "Fall",
+        "verdict": "TP",
+        "t": 324.84,
+        "label": "FALL [tid=12] 30deg down=10.0s",
+        "note": "Subject falls and remains on floor"
+      },
+      {
+        "video": "C1-FL1-Lift.avi",
+        "detector": "Fall",
+        "verdict": "TP",
+        "t": 337.89,
+        "label": "FALL [tid=13] 59deg down=10.0s",
+        "note": "Subject falls and remains on floor"
+      },
+      {
+        "video": "C1-FL1-Lift.avi",
+        "detector": "Pose_SOS",
+        "verdict": "FN",
+        "t": 135.0,
+        "label": "-",
+        "note": "MISSED: Subject performs Hands Overhead V SOS"
+      },
+      {
+        "video": "C1-FL1-Lift.avi",
+        "detector": "Pose_SOS",
+        "verdict": "FN",
+        "t": 168.0,
+        "label": "-",
+        "note": "MISSED: Multi-person Hands Overhead V SOS"
+      },
+      {
+        "video": "C1-FL1-Lift.avi",
+        "detector": "Hand_SOS",
+        "verdict": "FP",
+        "t": 14.69,
+        "label": "HAND SOS [tid=3]",
+        "note": "Unexpected hand SOS alert"
+      },
+      {
+        "video": "C1-FL1-Lift.avi",
+        "detector": "Hand_SOS",
+        "verdict": "FP",
+        "t": 36.15,
+        "label": "HAND SOS [tid=0]",
+        "note": "Unexpected hand SOS alert"
+      },
+      {
+        "video": "C1-FL1-Lift.avi",
+        "detector": "Hand_SOS",
+        "verdict": "FP",
+        "t": 44.81,
+        "label": "HAND SOS [tid=3]",
+        "note": "Unexpected hand SOS alert"
+      },
+      {
+        "video": "C1-FL1-Lift.avi",
+        "detector": "Hand_SOS",
+        "verdict": "FP",
+        "t": 75.69,
+        "label": "HAND SOS [tid=3]",
+        "note": "Unexpected hand SOS alert"
+      },
+      {
+        "video": "C1-FL1-Lift.avi",
+        "detector": "Hand_SOS",
+        "verdict": "FP",
+        "t": 79.2,
+        "label": "HAND SOS [tid=0]",
+        "note": "Unexpected hand SOS alert"
+      },
+      {
+        "video": "C1-FL1-Lift.avi",
+        "detector": "Hand_SOS",
+        "verdict": "FP",
+        "t": 109.33,
+        "label": "HAND SOS [tid=0]",
+        "note": "Unexpected hand SOS alert"
+      },
+      {
+        "video": "C1-FL1-Lift.avi",
+        "detector": "Hand_SOS",
+        "verdict": "FP",
+        "t": 115.98,
+        "label": "HAND SOS [tid=2]",
+        "note": "Unexpected hand SOS alert"
+      },
+      {
+        "video": "C1-FL1-Lift.avi",
+        "detector": "Hand_SOS",
+        "verdict": "FP",
+        "t": 167.06,
+        "label": "HAND SOS [tid=2]",
+        "note": "Unexpected hand SOS alert"
+      },
+      {
+        "video": "C1-FL1-Lift.avi",
+        "detector": "Hand_SOS",
+        "verdict": "FP",
+        "t": 230.7,
+        "label": "HAND SOS [tid=13]",
+        "note": "Unexpected hand SOS alert"
+      },
+      {
+        "video": "C1-FL1-Lift.avi",
+        "detector": "Hand_SOS",
+        "verdict": "FP",
+        "t": 234.84,
+        "label": "HAND SOS [tid=12]",
+        "note": "Unexpected hand SOS alert"
+      },
+      {
+        "video": "C1-FL1-Lift.avi",
+        "detector": "Hand_SOS",
+        "verdict": "FP",
+        "t": 240.74,
+        "label": "HAND SOS [tid=7]",
+        "note": "Unexpected hand SOS alert"
+      },
+      {
+        "video": "C1-FL1-Lift.avi",
+        "detector": "Hand_SOS",
+        "verdict": "FP",
+        "t": 272.37,
+        "label": "HAND SOS [tid=7]",
+        "note": "Unexpected hand SOS alert"
+      },
+      {
+        "video": "C1-FL1-Lift.avi",
+        "detector": "Hand_SOS",
+        "verdict": "FP",
+        "t": 360.99,
+        "label": "HAND SOS [tid=2]",
+        "note": "Unexpected hand SOS alert"
+      },
+      {
+        "video": "C1-FL1-Lift.avi",
+        "detector": "Hand_SOS",
+        "verdict": "FP",
+        "t": 391.99,
+        "label": "HAND SOS [tid=2]",
+        "note": "Unexpected hand SOS alert"
+      },
+      {
+        "video": "D1-1st-Floor.mp4",
+        "detector": "Fall",
+        "verdict": "TP",
+        "t": 47.81,
+        "label": "FALL [tid=15] 15deg down=10.0s",
+        "note": "Subject trips and falls on walkway"
+      },
+      {
+        "video": "D1-1st-Floor.mp4",
+        "detector": "Fall",
+        "verdict": "TP",
+        "t": 48.27,
+        "label": "FALL [tid=0] 19deg down=10.0s",
+        "note": "Subject trips and falls on walkway"
+      },
+      {
+        "video": "D1-1st-Floor.mp4",
+        "detector": "Hand_SOS",
+        "verdict": "FP",
+        "t": 32.67,
+        "label": "HAND SOS [tid=0]",
+        "note": "Unexpected hand SOS alert"
+      },
+      {
+        "video": "D1-Carpark.mp4",
+        "detector": "Fall",
+        "verdict": "FP",
+        "t": 276.09,
+        "label": "FALL [tid=25] 63deg down=10.0s",
+        "note": "Unexpected fall alert"
+      },
+      {
+        "video": "D1-Carpark.mp4",
+        "detector": "Hand_SOS",
+        "verdict": "FP",
+        "t": 103.66,
+        "label": "HAND SOS [tid=0]",
+        "note": "Unexpected hand SOS alert"
+      },
+      {
+        "video": "D1-Carpark.mp4",
+        "detector": "Hand_SOS",
+        "verdict": "FP",
+        "t": 172.56,
+        "label": "HAND SOS [tid=23]",
+        "note": "Unexpected hand SOS alert"
+      },
+      {
+        "video": "D1-Carpark.mp4",
+        "detector": "Hand_SOS",
+        "verdict": "FP",
+        "t": 238.81,
+        "label": "HAND SOS [tid=54]",
+        "note": "Unexpected hand SOS alert"
+      },
+      {
+        "video": "D1-Carpark.mp4",
+        "detector": "Hand_SOS",
+        "verdict": "FP",
+        "t": 338.19,
+        "label": "HAND SOS [tid=54]",
+        "note": "Unexpected hand SOS alert"
+      },
+      {
+        "video": "D1-Carpark.mp4",
+        "detector": "Hand_SOS",
+        "verdict": "FP",
+        "t": 378.36,
+        "label": "HAND SOS [tid=94]",
+        "note": "Unexpected hand SOS alert"
+      },
+      {
+        "video": "D1-Carpark.mp4",
+        "detector": "Hand_SOS",
+        "verdict": "FP",
+        "t": 392.35,
+        "label": "HAND SOS [tid=54]",
+        "note": "Unexpected hand SOS alert"
+      },
+      {
+        "video": "D1-Carpark.mp4",
+        "detector": "Hand_SOS",
+        "verdict": "FP",
+        "t": 424.59,
+        "label": "HAND SOS [tid=109]",
+        "note": "Unexpected hand SOS alert"
+      },
+      {
+        "video": "D1-Carpark.mp4",
+        "detector": "Hand_SOS",
+        "verdict": "FP",
+        "t": 482.15,
+        "label": "HAND SOS [tid=101]",
+        "note": "Unexpected hand SOS alert"
+      },
+      {
+        "video": "D1-Carpark.mp4",
+        "detector": "Hand_SOS",
+        "verdict": "FP",
+        "t": 517.8,
+        "label": "HAND SOS [tid=138]",
+        "note": "Unexpected hand SOS alert"
+      },
+      {
+        "video": "D1-Carpark.mp4",
+        "detector": "Hand_SOS",
+        "verdict": "FP",
+        "t": 530.52,
+        "label": "HAND SOS [tid=140]",
+        "note": "Unexpected hand SOS alert"
+      },
+      {
+        "video": "D1-Carpark.mp4",
+        "detector": "Hand_SOS",
+        "verdict": "FP",
+        "t": 564.4,
+        "label": "HAND SOS [tid=109]",
+        "note": "Unexpected hand SOS alert"
+      },
+      {
+        "video": "D1-Carpark.mp4",
+        "detector": "Hand_SOS",
+        "verdict": "FP",
+        "t": 577.25,
+        "label": "HAND SOS [tid=152]",
+        "note": "Unexpected hand SOS alert"
+      },
+      {
+        "video": "D1-Stair-FL2 1.mp4",
+        "detector": "Fall",
+        "verdict": "TP",
+        "t": 145.23,
+        "label": "FALL [tid=0] 22deg down=10.0s",
+        "note": "Subject slips and falls on stair landing"
+      },
+      {
+        "video": "D1-Stair-FL2 1.mp4",
+        "detector": "Hand_SOS",
+        "verdict": "FP",
+        "t": 8.04,
+        "label": "HAND SOS [tid=0]",
+        "note": "Unexpected hand SOS alert"
+      },
+      {
+        "video": "D1-Stair-FL2 1.mp4",
+        "detector": "Hand_SOS",
+        "verdict": "FP",
+        "t": 38.07,
+        "label": "HAND SOS [tid=0]",
+        "note": "Unexpected hand SOS alert"
+      },
+      {
+        "video": "D1-Stair-FL2 1.mp4",
+        "detector": "Hand_SOS",
+        "verdict": "FP",
+        "t": 69.22,
+        "label": "HAND SOS [tid=0]",
+        "note": "Unexpected hand SOS alert"
+      },
+      {
+        "video": "D1-Stair-FL2 1.mp4",
+        "detector": "Hand_SOS",
+        "verdict": "FP",
+        "t": 100.76,
+        "label": "HAND SOS [tid=0]",
+        "note": "Unexpected hand SOS alert"
+      },
+      {
+        "video": "D1-Stair-FL2 1.mp4",
+        "detector": "Hand_SOS",
+        "verdict": "FP",
+        "t": 130.78,
+        "label": "HAND SOS [tid=0]",
+        "note": "Unexpected hand SOS alert"
+      },
+      {
+        "video": "D1-Stair-FL2 1.mp4",
+        "detector": "Hand_SOS",
+        "verdict": "FP",
+        "t": 176.52,
+        "label": "HAND SOS [tid=0]",
+        "note": "Unexpected hand SOS alert"
+      },
+      {
+        "video": "D1-Stair-FL2 2.mp4",
+        "detector": "Pose_SOS",
+        "verdict": "FN",
+        "t": 15.0,
+        "label": "-",
+        "note": "MISSED: Subject performs Pose SOS on stairs"
+      },
+      {
+        "video": "D1-Stair-FL2 2.mp4",
+        "detector": "Hand_SOS",
+        "verdict": "FP",
+        "t": 4.02,
+        "label": "HAND SOS [tid=2]",
+        "note": "Unexpected hand SOS alert"
+      },
+      {
+        "video": "D1-Stair-FL2 2.mp4",
+        "detector": "Hand_SOS",
+        "verdict": "FP",
+        "t": 10.68,
+        "label": "HAND SOS [tid=7]",
+        "note": "Unexpected hand SOS alert"
+      },
+      {
+        "video": "D1-Stair-FL2 2.mp4",
+        "detector": "Hand_SOS",
+        "verdict": "FP",
+        "t": 53.38,
+        "label": "HAND SOS [tid=2]",
+        "note": "Unexpected hand SOS alert"
+      },
+      {
+        "video": "D1-Stair-FL2 2.mp4",
+        "detector": "Hand_SOS",
+        "verdict": "FP",
+        "t": 83.4,
+        "label": "HAND SOS [tid=2]",
+        "note": "Unexpected hand SOS alert"
+      },
+      {
+        "video": "D1-Stair-FL2 2.mp4",
+        "detector": "Hand_SOS",
+        "verdict": "FP",
+        "t": 90.06,
+        "label": "HAND SOS [tid=0]",
+        "note": "Unexpected hand SOS alert"
+      },
+      {
+        "video": "D1-Stair-FL2 2.mp4",
+        "detector": "Hand_SOS",
+        "verdict": "FP",
+        "t": 137.42,
+        "label": "HAND SOS [tid=11]",
+        "note": "Unexpected hand SOS alert"
+      },
+      {
+        "video": "E1-Hall 1.mp4",
+        "detector": "Fall",
+        "verdict": "FN",
+        "t": 120.0,
+        "label": "-",
+        "note": "MISSED: Standing subject collapses on hallway floor"
+      },
+      {
+        "video": "E1-Hall 1.mp4",
+        "detector": "Hand_SOS",
+        "verdict": "FP",
+        "t": 9.04,
+        "label": "HAND SOS [tid=1]",
+        "note": "Unexpected hand SOS alert"
+      },
+      {
+        "video": "E1-Hall 1.mp4",
+        "detector": "Hand_SOS",
+        "verdict": "FP",
+        "t": 88.54,
+        "label": "HAND SOS [tid=13]",
+        "note": "Unexpected hand SOS alert"
+      }
+    ],
+    "total_duration_s": 1670.8
+  },
+  "suite_labeled_clips": {
+    "metrics": {
+      "Fall_10s_Dispatch": {
+        "TP": 0,
+        "FP": 0,
+        "FN": 5
+      },
+      "Fall_4s_Stage1": {
+        "TP": 2,
+        "FP": 0,
+        "FN": 3
+      },
+      "Hand_SOS": {
+        "TP": 2,
+        "FP": 0,
+        "FN": 1
+      },
+      "Pose_SOS": {
+        "TP": 0,
+        "FP": 0,
+        "FN": 0
+      }
+    },
+    "details": [
+      {
+        "video": "fall1.mp4",
+        "detector": "Fall_10s",
+        "verdict": "FN",
+        "t": 7.0,
+        "note": "Clip dur=17.06s (GT 7.0-17.0s)"
+      },
+      {
+        "video": "fall1.mp4",
+        "detector": "Fall_4s_Stage1",
+        "verdict": "FN",
+        "t": 7.0,
+        "note": "MISSED Stage-1 (7.0-17.0s)"
+      },
+      {
+        "video": "fall2.mp4",
+        "detector": "Fall_10s",
+        "verdict": "FN",
+        "t": 8.0,
+        "note": "Clip dur=15.4s (GT 8.0-15.0s)"
+      },
+      {
+        "video": "fall2.mp4",
+        "detector": "Fall_4s_Stage1",
+        "verdict": "FN",
+        "t": 8.0,
+        "note": "MISSED Stage-1 (8.0-15.0s)"
+      },
+      {
+        "video": "fall3.mp4",
+        "detector": "Fall_10s",
+        "verdict": "FN",
+        "t": 8.0,
+        "note": "Clip dur=12.76s (GT 8.0-13.0s)"
+      },
+      {
+        "video": "fall3.mp4",
+        "detector": "Fall_4s_Stage1",
+        "verdict": "TP",
+        "t": 12.2,
+        "note": "angle=50.6"
+      },
+      {
+        "video": "fall7.m4v",
+        "detector": "Fall_10s",
+        "verdict": "FN",
+        "t": 6.0,
+        "note": "Clip dur=10.68s (GT 6.0-10.0s)"
+      },
+      {
+        "video": "fall7.m4v",
+        "detector": "Fall_4s_Stage1",
+        "verdict": "TP",
+        "t": 9.68,
+        "note": "angle=1.5"
+      },
+      {
+        "video": "fall9.m4v",
+        "detector": "Fall_10s",
+        "verdict": "FN",
+        "t": 13.0,
+        "note": "Clip dur=16.52s (GT 13.0-16.0s)"
+      },
+      {
+        "video": "fall9.m4v",
+        "detector": "Fall_4s_Stage1",
+        "verdict": "FN",
+        "t": 13.0,
+        "note": "MISSED Stage-1 (13.0-16.0s)"
+      },
+      {
+        "video": "rtsp_hand1.mp4",
+        "detector": "Hand_SOS",
+        "verdict": "TP",
+        "t": 8.37,
+        "note": "HAND SOS [tid=0]"
+      },
+      {
+        "video": "rtsp_hand2.mp4",
+        "detector": "Hand_SOS",
+        "verdict": "FN",
+        "t": 1.0,
+        "note": "MISSED Hand SOS (max_hand_step=2)"
+      },
+      {
+        "video": "rtsp_hand3.mp4",
+        "detector": "Hand_SOS",
+        "verdict": "TP",
+        "t": 4.13,
+        "note": "HAND SOS [tid=0]"
+      }
+    ],
+    "total_duration_s": 637.3
+  },
+  "per_video": {
+    "C1-FL1-Lift.avi": {
+      "video": "C1-FL1-Lift.avi",
+      "duration_s": 425.88,
+      "frames": 3393,
+      "proc_seconds": 808.53,
+      "max_hand_step": 3,
+      "events": [
+        {
+          "video": "C1-FL1-Lift.avi",
+          "timestamp_sec": 14.69,
+          "event_type": "Gesture",
+          "sub_type": "hand_sos",
+          "label": "HAND SOS [tid=3]",
+          "track_id": 3,
+          "confidence": 0.9,
+          "person_confidence": 0.88,
+          "snapshot": "/Users/developer/Library/Mobile Documents/com~apple~CloudDocs/Documents/Documents/sos_system/eval/accuracy_audit_20261126/snapshots/C1-FL1-Lift/hand_sos_tid3_14s.jpg"
+        },
+        {
+          "video": "C1-FL1-Lift.avi",
+          "timestamp_sec": 36.15,
+          "event_type": "Gesture",
+          "sub_type": "hand_sos",
+          "label": "HAND SOS [tid=0]",
+          "track_id": 0,
+          "confidence": 0.91,
+          "person_confidence": 0.91,
+          "snapshot": "/Users/developer/Library/Mobile Documents/com~apple~CloudDocs/Documents/Documents/sos_system/eval/accuracy_audit_20261126/snapshots/C1-FL1-Lift/hand_sos_tid0_36s.jpg"
+        },
+        {
+          "video": "C1-FL1-Lift.avi",
+          "timestamp_sec": 44.81,
+          "event_type": "Gesture",
+          "sub_type": "hand_sos",
+          "label": "HAND SOS [tid=3]",
+          "track_id": 3,
+          "confidence": 0.9,
+          "person_confidence": 0.87,
+          "snapshot": "/Users/developer/Library/Mobile Documents/com~apple~CloudDocs/Documents/Documents/sos_system/eval/accuracy_audit_20261126/snapshots/C1-FL1-Lift/hand_sos_tid3_44s.jpg"
+        },
+        {
+          "video": "C1-FL1-Lift.avi",
+          "timestamp_sec": 75.69,
+          "event_type": "Gesture",
+          "sub_type": "hand_sos",
+          "label": "HAND SOS [tid=3]",
+          "track_id": 3,
+          "confidence": 0.9,
+          "person_confidence": 0.81,
+          "snapshot": "/Users/developer/Library/Mobile Documents/com~apple~CloudDocs/Documents/Documents/sos_system/eval/accuracy_audit_20261126/snapshots/C1-FL1-Lift/hand_sos_tid3_75s.jpg"
+        },
+        {
+          "video": "C1-FL1-Lift.avi",
+          "timestamp_sec": 79.2,
+          "event_type": "Gesture",
+          "sub_type": "hand_sos",
+          "label": "HAND SOS [tid=0]",
+          "track_id": 0,
+          "confidence": 0.92,
+          "person_confidence": 0.92,
+          "snapshot": "/Users/developer/Library/Mobile Documents/com~apple~CloudDocs/Documents/Documents/sos_system/eval/accuracy_audit_20261126/snapshots/C1-FL1-Lift/hand_sos_tid0_79s.jpg"
+        },
+        {
+          "video": "C1-FL1-Lift.avi",
+          "timestamp_sec": 109.33,
+          "event_type": "Gesture",
+          "sub_type": "hand_sos",
+          "label": "HAND SOS [tid=0]",
+          "track_id": 0,
+          "confidence": 0.9,
+          "person_confidence": 0.9,
+          "snapshot": "/Users/developer/Library/Mobile Documents/com~apple~CloudDocs/Documents/Documents/sos_system/eval/accuracy_audit_20261126/snapshots/C1-FL1-Lift/hand_sos_tid0_109s.jpg"
+        },
+        {
+          "video": "C1-FL1-Lift.avi",
+          "timestamp_sec": 115.98,
+          "event_type": "Gesture",
+          "sub_type": "hand_sos",
+          "label": "HAND SOS [tid=2]",
+          "track_id": 2,
+          "confidence": 0.9,
+          "person_confidence": 0.88,
+          "snapshot": "/Users/developer/Library/Mobile Documents/com~apple~CloudDocs/Documents/Documents/sos_system/eval/accuracy_audit_20261126/snapshots/C1-FL1-Lift/hand_sos_tid2_115s.jpg"
+        },
+        {
+          "video": "C1-FL1-Lift.avi",
+          "timestamp_sec": 137.32,
+          "event_type": "Fall",
+          "sub_type": "fall",
+          "label": "FALL [tid=0] 66deg down=10.0s",
+          "track_id": 0,
+          "confidence": 0.83,
+          "person_confidence": 0.9,
+          "snapshot": "/Users/developer/Library/Mobile Documents/com~apple~CloudDocs/Documents/Documents/sos_system/eval/accuracy_audit_20261126/snapshots/C1-FL1-Lift/fall_tid0_137s.jpg"
+        },
+        {
+          "video": "C1-FL1-Lift.avi",
+          "timestamp_sec": 167.06,
+          "event_type": "Gesture",
+          "sub_type": "hand_sos",
+          "label": "HAND SOS [tid=2]",
+          "track_id": 2,
+          "confidence": 0.9,
+          "person_confidence": 0.88,
+          "snapshot": "/Users/developer/Library/Mobile Documents/com~apple~CloudDocs/Documents/Documents/sos_system/eval/accuracy_audit_20261126/snapshots/C1-FL1-Lift/hand_sos_tid2_167s.jpg"
+        },
+        {
+          "video": "C1-FL1-Lift.avi",
+          "timestamp_sec": 230.7,
+          "event_type": "Gesture",
+          "sub_type": "hand_sos",
+          "label": "HAND SOS [tid=13]",
+          "track_id": 13,
+          "confidence": 0.91,
+          "person_confidence": 0.91,
+          "snapshot": "/Users/developer/Library/Mobile Documents/com~apple~CloudDocs/Documents/Documents/sos_system/eval/accuracy_audit_20261126/snapshots/C1-FL1-Lift/hand_sos_tid13_230s.jpg"
+        },
+        {
+          "video": "C1-FL1-Lift.avi",
+          "timestamp_sec": 234.84,
+          "event_type": "Gesture",
+          "sub_type": "hand_sos",
+          "label": "HAND SOS [tid=12]",
+          "track_id": 12,
+          "confidence": 0.92,
+          "person_confidence": 0.92,
+          "snapshot": "/Users/developer/Library/Mobile Documents/com~apple~CloudDocs/Documents/Documents/sos_system/eval/accuracy_audit_20261126/snapshots/C1-FL1-Lift/hand_sos_tid12_234s.jpg"
+        },
+        {
+          "video": "C1-FL1-Lift.avi",
+          "timestamp_sec": 240.74,
+          "event_type": "Gesture",
+          "sub_type": "hand_sos",
+          "label": "HAND SOS [tid=7]",
+          "track_id": 7,
+          "confidence": 0.91,
+          "person_confidence": 0.91,
+          "snapshot": "/Users/developer/Library/Mobile Documents/com~apple~CloudDocs/Documents/Documents/sos_system/eval/accuracy_audit_20261126/snapshots/C1-FL1-Lift/hand_sos_tid7_240s.jpg"
+        },
+        {
+          "video": "C1-FL1-Lift.avi",
+          "timestamp_sec": 257.06,
+          "event_type": "Fall",
+          "sub_type": "fall",
+          "label": "FALL [tid=13] 57deg down=10.0s",
+          "track_id": 13,
+          "confidence": 0.84,
+          "person_confidence": 0.93,
+          "snapshot": "/Users/developer/Library/Mobile Documents/com~apple~CloudDocs/Documents/Documents/sos_system/eval/accuracy_audit_20261126/snapshots/C1-FL1-Lift/fall_tid13_257s.jpg"
+        },
+        {
+          "video": "C1-FL1-Lift.avi",
+          "timestamp_sec": 272.37,
+          "event_type": "Gesture",
+          "sub_type": "hand_sos",
+          "label": "HAND SOS [tid=7]",
+          "track_id": 7,
+          "confidence": 0.93,
+          "person_confidence": 0.93,
+          "snapshot": "/Users/developer/Library/Mobile Documents/com~apple~CloudDocs/Documents/Documents/sos_system/eval/accuracy_audit_20261126/snapshots/C1-FL1-Lift/hand_sos_tid7_272s.jpg"
+        },
+        {
+          "video": "C1-FL1-Lift.avi",
+          "timestamp_sec": 287.06,
+          "event_type": "Fall",
+          "sub_type": "fall",
+          "label": "FALL [tid=0] 66deg down=10.9s",
+          "track_id": 0,
+          "confidence": 0.83,
+          "person_confidence": 0.6,
+          "snapshot": "/Users/developer/Library/Mobile Documents/com~apple~CloudDocs/Documents/Documents/sos_system/eval/accuracy_audit_20261126/snapshots/C1-FL1-Lift/fall_tid0_287s.jpg"
+        },
+        {
+          "video": "C1-FL1-Lift.avi",
+          "timestamp_sec": 320.45,
+          "event_type": "Fall",
+          "sub_type": "fall",
+          "label": "FALL [tid=2] 2deg down=10.0s",
+          "track_id": 2,
+          "confidence": 0.93,
+          "person_confidence": 0.9,
+          "snapshot": "/Users/developer/Library/Mobile Documents/com~apple~CloudDocs/Documents/Documents/sos_system/eval/accuracy_audit_20261126/snapshots/C1-FL1-Lift/fall_tid2_320s.jpg"
+        },
+        {
+          "video": "C1-FL1-Lift.avi",
+          "timestamp_sec": 324.84,
+          "event_type": "Fall",
+          "sub_type": "fall",
+          "label": "FALL [tid=12] 30deg down=10.0s",
+          "track_id": 12,
+          "confidence": 0.88,
+          "person_confidence": 0.89,
+          "snapshot": "/Users/developer/Library/Mobile Documents/com~apple~CloudDocs/Documents/Documents/sos_system/eval/accuracy_audit_20261126/snapshots/C1-FL1-Lift/fall_tid12_324s.jpg"
+        },
+        {
+          "video": "C1-FL1-Lift.avi",
+          "timestamp_sec": 337.89,
+          "event_type": "Fall",
+          "sub_type": "fall",
+          "label": "FALL [tid=13] 59deg down=10.0s",
+          "track_id": 13,
+          "confidence": 0.84,
+          "person_confidence": 0.9,
+          "snapshot": "/Users/developer/Library/Mobile Documents/com~apple~CloudDocs/Documents/Documents/sos_system/eval/accuracy_audit_20261126/snapshots/C1-FL1-Lift/fall_tid13_337s.jpg"
+        },
+        {
+          "video": "C1-FL1-Lift.avi",
+          "timestamp_sec": 360.99,
+          "event_type": "Gesture",
+          "sub_type": "hand_sos",
+          "label": "HAND SOS [tid=2]",
+          "track_id": 2,
+          "confidence": 0.9,
+          "person_confidence": 0.9,
+          "snapshot": "/Users/developer/Library/Mobile Documents/com~apple~CloudDocs/Documents/Documents/sos_system/eval/accuracy_audit_20261126/snapshots/C1-FL1-Lift/hand_sos_tid2_360s.jpg"
+        },
+        {
+          "video": "C1-FL1-Lift.avi",
+          "timestamp_sec": 391.99,
+          "event_type": "Gesture",
+          "sub_type": "hand_sos",
+          "label": "HAND SOS [tid=2]",
+          "track_id": 2,
+          "confidence": 0.9,
+          "person_confidence": 0.9,
+          "snapshot": "/Users/developer/Library/Mobile Documents/com~apple~CloudDocs/Documents/Documents/sos_system/eval/accuracy_audit_20261126/snapshots/C1-FL1-Lift/hand_sos_tid2_391s.jpg"
+        }
+      ],
+      "stage1_falls": [
+        {
+          "video": "C1-FL1-Lift.avi",
+          "timestamp_sec": 135.31,
+          "track_id": 0,
+          "spine_angle": 62.7,
+          "bbox_ratio": 0.71
+        },
+        {
+          "video": "C1-FL1-Lift.avi",
+          "timestamp_sec": 195.43,
+          "track_id": 0,
+          "spine_angle": 63.8,
+          "bbox_ratio": 0.72
+        },
+        {
+          "video": "C1-FL1-Lift.avi",
+          "timestamp_sec": 255.05,
+          "track_id": 13,
+          "spine_angle": 61.1,
+          "bbox_ratio": 0.96
+        },
+        {
+          "video": "C1-FL1-Lift.avi",
+          "timestamp_sec": 284.17,
+          "track_id": 0,
+          "spine_angle": 60.6,
+          "bbox_ratio": 0.79
+        },
+        {
+          "video": "C1-FL1-Lift.avi",
+          "timestamp_sec": 315.18,
+          "track_id": 13,
+          "spine_angle": 15.6,
+          "bbox_ratio": 1.0
+        },
+        {
+          "video": "C1-FL1-Lift.avi",
+          "timestamp_sec": 318.06,
+          "track_id": 2,
+          "spine_angle": 2.7,
+          "bbox_ratio": 2.35
+        },
+        {
+          "video": "C1-FL1-Lift.avi",
+          "timestamp_sec": 322.83,
+          "track_id": 12,
+          "spine_angle": 33.9,
+          "bbox_ratio": 0.82
+        }
+      ]
+    },
+    "D1-1st-Floor.mp4": {
+      "video": "D1-1st-Floor.mp4",
+      "duration_s": 89.42,
+      "frames": 1341,
+      "proc_seconds": 261.95,
+      "max_hand_step": 3,
+      "events": [
+        {
+          "video": "D1-1st-Floor.mp4",
+          "timestamp_sec": 32.67,
+          "event_type": "Gesture",
+          "sub_type": "hand_sos",
+          "label": "HAND SOS [tid=0]",
+          "track_id": 0,
+          "confidence": 0.92,
+          "person_confidence": 0.92,
+          "snapshot": "/Users/developer/Library/Mobile Documents/com~apple~CloudDocs/Documents/Documents/sos_system/eval/accuracy_audit_20261126/snapshots/D1-1st-Floor/hand_sos_tid0_32s.jpg"
+        },
+        {
+          "video": "D1-1st-Floor.mp4",
+          "timestamp_sec": 47.81,
+          "event_type": "Fall",
+          "sub_type": "fall",
+          "label": "FALL [tid=15] 15deg down=10.0s",
+          "track_id": 15,
+          "confidence": 0.94,
+          "person_confidence": 0.81,
+          "snapshot": "/Users/developer/Library/Mobile Documents/com~apple~CloudDocs/Documents/Documents/sos_system/eval/accuracy_audit_20261126/snapshots/D1-1st-Floor/fall_tid15_47s.jpg"
+        },
+        {
+          "video": "D1-1st-Floor.mp4",
+          "timestamp_sec": 48.27,
+          "event_type": "Fall",
+          "sub_type": "fall",
+          "label": "FALL [tid=0] 19deg down=10.0s",
+          "track_id": 0,
+          "confidence": 0.99,
+          "person_confidence": 0.92,
+          "snapshot": "/Users/developer/Library/Mobile Documents/com~apple~CloudDocs/Documents/Documents/sos_system/eval/accuracy_audit_20261126/snapshots/D1-1st-Floor/fall_tid0_48s.jpg"
+        }
+      ],
+      "stage1_falls": [
+        {
+          "video": "D1-1st-Floor.mp4",
+          "timestamp_sec": 45.67,
+          "track_id": 0,
+          "spine_angle": 13.0,
+          "bbox_ratio": 2.18
+        },
+        {
+          "video": "D1-1st-Floor.mp4",
+          "timestamp_sec": 45.81,
+          "track_id": 15,
+          "spine_angle": 11.4,
+          "bbox_ratio": 1.86
+        }
+      ]
+    },
+    "D1-Carpark.mp4": {
+      "video": "D1-Carpark.mp4",
+      "duration_s": 591.98,
+      "frames": 4700,
+      "proc_seconds": 1251.35,
+      "max_hand_step": 3,
+      "events": [
+        {
+          "video": "D1-Carpark.mp4",
+          "timestamp_sec": 103.66,
+          "event_type": "Gesture",
+          "sub_type": "hand_sos",
+          "label": "HAND SOS [tid=0]",
+          "track_id": 0,
+          "confidence": 0.9,
+          "person_confidence": 0.77,
+          "snapshot": "/Users/developer/Library/Mobile Documents/com~apple~CloudDocs/Documents/Documents/sos_system/eval/accuracy_audit_20261126/snapshots/D1-Carpark/hand_sos_tid0_103s.jpg"
+        },
+        {
+          "video": "D1-Carpark.mp4",
+          "timestamp_sec": 172.56,
+          "event_type": "Gesture",
+          "sub_type": "hand_sos",
+          "label": "HAND SOS [tid=23]",
+          "track_id": 23,
+          "confidence": 0.9,
+          "person_confidence": 0.81,
+          "snapshot": "/Users/developer/Library/Mobile Documents/com~apple~CloudDocs/Documents/Documents/sos_system/eval/accuracy_audit_20261126/snapshots/D1-Carpark/hand_sos_tid23_172s.jpg"
+        },
+        {
+          "video": "D1-Carpark.mp4",
+          "timestamp_sec": 238.81,
+          "event_type": "Gesture",
+          "sub_type": "hand_sos",
+          "label": "HAND SOS [tid=54]",
+          "track_id": 54,
+          "confidence": 0.9,
+          "person_confidence": 0.85,
+          "snapshot": "/Users/developer/Library/Mobile Documents/com~apple~CloudDocs/Documents/Documents/sos_system/eval/accuracy_audit_20261126/snapshots/D1-Carpark/hand_sos_tid54_238s.jpg"
+        },
+        {
+          "video": "D1-Carpark.mp4",
+          "timestamp_sec": 276.09,
+          "event_type": "Fall",
+          "sub_type": "fall",
+          "label": "FALL [tid=25] 63deg down=10.0s",
+          "track_id": 25,
+          "confidence": 0.83,
+          "person_confidence": 0.76,
+          "snapshot": "/Users/developer/Library/Mobile Documents/com~apple~CloudDocs/Documents/Documents/sos_system/eval/accuracy_audit_20261126/snapshots/D1-Carpark/fall_tid25_276s.jpg"
+        },
+        {
+          "video": "D1-Carpark.mp4",
+          "timestamp_sec": 338.19,
+          "event_type": "Gesture",
+          "sub_type": "hand_sos",
+          "label": "HAND SOS [tid=54]",
+          "track_id": 54,
+          "confidence": 0.9,
+          "person_confidence": 0.8,
+          "snapshot": "/Users/developer/Library/Mobile Documents/com~apple~CloudDocs/Documents/Documents/sos_system/eval/accuracy_audit_20261126/snapshots/D1-Carpark/hand_sos_tid54_338s.jpg"
+        },
+        {
+          "video": "D1-Carpark.mp4",
+          "timestamp_sec": 378.36,
+          "event_type": "Gesture",
+          "sub_type": "hand_sos",
+          "label": "HAND SOS [tid=94]",
+          "track_id": 94,
+          "confidence": 0.9,
+          "person_confidence": 0.86,
+          "snapshot": "/Users/developer/Library/Mobile Documents/com~apple~CloudDocs/Documents/Documents/sos_system/eval/accuracy_audit_20261126/snapshots/D1-Carpark/hand_sos_tid94_378s.jpg"
+        },
+        {
+          "video": "D1-Carpark.mp4",
+          "timestamp_sec": 392.35,
+          "event_type": "Gesture",
+          "sub_type": "hand_sos",
+          "label": "HAND SOS [tid=54]",
+          "track_id": 54,
+          "confidence": 0.9,
+          "person_confidence": 0.82,
+          "snapshot": "/Users/developer/Library/Mobile Documents/com~apple~CloudDocs/Documents/Documents/sos_system/eval/accuracy_audit_20261126/snapshots/D1-Carpark/hand_sos_tid54_392s.jpg"
+        },
+        {
+          "video": "D1-Carpark.mp4",
+          "timestamp_sec": 424.59,
+          "event_type": "Gesture",
+          "sub_type": "hand_sos",
+          "label": "HAND SOS [tid=109]",
+          "track_id": 109,
+          "confidence": 0.9,
+          "person_confidence": 0.87,
+          "snapshot": "/Users/developer/Library/Mobile Documents/com~apple~CloudDocs/Documents/Documents/sos_system/eval/accuracy_audit_20261126/snapshots/D1-Carpark/hand_sos_tid109_424s.jpg"
+        },
+        {
+          "video": "D1-Carpark.mp4",
+          "timestamp_sec": 482.15,
+          "event_type": "Gesture",
+          "sub_type": "hand_sos",
+          "label": "HAND SOS [tid=101]",
+          "track_id": 101,
+          "confidence": 0.9,
+          "person_confidence": 0.83,
+          "snapshot": "/Users/developer/Library/Mobile Documents/com~apple~CloudDocs/Documents/Documents/sos_system/eval/accuracy_audit_20261126/snapshots/D1-Carpark/hand_sos_tid101_482s.jpg"
+        },
+        {
+          "video": "D1-Carpark.mp4",
+          "timestamp_sec": 517.8,
+          "event_type": "Gesture",
+          "sub_type": "hand_sos",
+          "label": "HAND SOS [tid=138]",
+          "track_id": 138,
+          "confidence": 0.9,
+          "person_confidence": 0.84,
+          "snapshot": "/Users/developer/Library/Mobile Documents/com~apple~CloudDocs/Documents/Documents/sos_system/eval/accuracy_audit_20261126/snapshots/D1-Carpark/hand_sos_tid138_517s.jpg"
+        },
+        {
+          "video": "D1-Carpark.mp4",
+          "timestamp_sec": 530.52,
+          "event_type": "Gesture",
+          "sub_type": "hand_sos",
+          "label": "HAND SOS [tid=140]",
+          "track_id": 140,
+          "confidence": 0.9,
+          "person_confidence": 0.72,
+          "snapshot": "/Users/developer/Library/Mobile Documents/com~apple~CloudDocs/Documents/Documents/sos_system/eval/accuracy_audit_20261126/snapshots/D1-Carpark/hand_sos_tid140_530s.jpg"
+        },
+        {
+          "video": "D1-Carpark.mp4",
+          "timestamp_sec": 564.4,
+          "event_type": "Gesture",
+          "sub_type": "hand_sos",
+          "label": "HAND SOS [tid=109]",
+          "track_id": 109,
+          "confidence": 0.9,
+          "person_confidence": 0.85,
+          "snapshot": "/Users/developer/Library/Mobile Documents/com~apple~CloudDocs/Documents/Documents/sos_system/eval/accuracy_audit_20261126/snapshots/D1-Carpark/hand_sos_tid109_564s.jpg"
+        },
+        {
+          "video": "D1-Carpark.mp4",
+          "timestamp_sec": 577.25,
+          "event_type": "Gesture",
+          "sub_type": "hand_sos",
+          "label": "HAND SOS [tid=152]",
+          "track_id": 152,
+          "confidence": 0.9,
+          "person_confidence": 0.89,
+          "snapshot": "/Users/developer/Library/Mobile Documents/com~apple~CloudDocs/Documents/Documents/sos_system/eval/accuracy_audit_20261126/snapshots/D1-Carpark/hand_sos_tid152_577s.jpg"
+        }
+      ],
+      "stage1_falls": [
+        {
+          "video": "D1-Carpark.mp4",
+          "timestamp_sec": 274.08,
+          "track_id": 25,
+          "spine_angle": 64.7,
+          "bbox_ratio": 0.76
+        },
+        {
+          "video": "D1-Carpark.mp4",
+          "timestamp_sec": 275.71,
+          "track_id": 67,
+          "spine_angle": 67.0,
+          "bbox_ratio": 0.65
+        },
+        {
+          "video": "D1-Carpark.mp4",
+          "timestamp_sec": 284.91,
+          "track_id": 28,
+          "spine_angle": 62.8,
+          "bbox_ratio": 0.7
+        }
+      ]
+    },
+    "D1-Stair-FL2 1.mp4": {
+      "video": "D1-Stair-FL2 1.mp4",
+      "duration_s": 204.41,
+      "frames": 1627,
+      "proc_seconds": 429.96,
+      "max_hand_step": 3,
+      "events": [
+        {
+          "video": "D1-Stair-FL2 1.mp4",
+          "timestamp_sec": 8.04,
+          "event_type": "Gesture",
+          "sub_type": "hand_sos",
+          "label": "HAND SOS [tid=0]",
+          "track_id": 0,
+          "confidence": 0.91,
+          "person_confidence": 0.91,
+          "snapshot": "/Users/developer/Library/Mobile Documents/com~apple~CloudDocs/Documents/Documents/sos_system/eval/accuracy_audit_20261126/snapshots/D1-Stair-FL2 1/hand_sos_tid0_8s.jpg"
+        },
+        {
+          "video": "D1-Stair-FL2 1.mp4",
+          "timestamp_sec": 38.07,
+          "event_type": "Gesture",
+          "sub_type": "hand_sos",
+          "label": "HAND SOS [tid=0]",
+          "track_id": 0,
+          "confidence": 0.9,
+          "person_confidence": 0.9,
+          "snapshot": "/Users/developer/Library/Mobile Documents/com~apple~CloudDocs/Documents/Documents/sos_system/eval/accuracy_audit_20261126/snapshots/D1-Stair-FL2 1/hand_sos_tid0_38s.jpg"
+        },
+        {
+          "video": "D1-Stair-FL2 1.mp4",
+          "timestamp_sec": 69.22,
+          "event_type": "Gesture",
+          "sub_type": "hand_sos",
+          "label": "HAND SOS [tid=0]",
+          "track_id": 0,
+          "confidence": 0.9,
+          "person_confidence": 0.87,
+          "snapshot": "/Users/developer/Library/Mobile Documents/com~apple~CloudDocs/Documents/Documents/sos_system/eval/accuracy_audit_20261126/snapshots/D1-Stair-FL2 1/hand_sos_tid0_69s.jpg"
+        },
+        {
+          "video": "D1-Stair-FL2 1.mp4",
+          "timestamp_sec": 100.76,
+          "event_type": "Gesture",
+          "sub_type": "hand_sos",
+          "label": "HAND SOS [tid=0]",
+          "track_id": 0,
+          "confidence": 0.9,
+          "person_confidence": 0.89,
+          "snapshot": "/Users/developer/Library/Mobile Documents/com~apple~CloudDocs/Documents/Documents/sos_system/eval/accuracy_audit_20261126/snapshots/D1-Stair-FL2 1/hand_sos_tid0_100s.jpg"
+        },
+        {
+          "video": "D1-Stair-FL2 1.mp4",
+          "timestamp_sec": 130.78,
+          "event_type": "Gesture",
+          "sub_type": "hand_sos",
+          "label": "HAND SOS [tid=0]",
+          "track_id": 0,
+          "confidence": 0.9,
+          "person_confidence": 0.9,
+          "snapshot": "/Users/developer/Library/Mobile Documents/com~apple~CloudDocs/Documents/Documents/sos_system/eval/accuracy_audit_20261126/snapshots/D1-Stair-FL2 1/hand_sos_tid0_130s.jpg"
+        },
+        {
+          "video": "D1-Stair-FL2 1.mp4",
+          "timestamp_sec": 145.23,
+          "event_type": "Fall",
+          "sub_type": "fall",
+          "label": "FALL [tid=0] 22deg down=10.0s",
+          "track_id": 0,
+          "confidence": 0.9,
+          "person_confidence": 0.34,
+          "snapshot": "/Users/developer/Library/Mobile Documents/com~apple~CloudDocs/Documents/Documents/sos_system/eval/accuracy_audit_20261126/snapshots/D1-Stair-FL2 1/fall_tid0_145s.jpg"
+        },
+        {
+          "video": "D1-Stair-FL2 1.mp4",
+          "timestamp_sec": 176.52,
+          "event_type": "Gesture",
+          "sub_type": "hand_sos",
+          "label": "HAND SOS [tid=0]",
+          "track_id": 0,
+          "confidence": 0.9,
+          "person_confidence": 0.86,
+          "snapshot": "/Users/developer/Library/Mobile Documents/com~apple~CloudDocs/Documents/Documents/sos_system/eval/accuracy_audit_20261126/snapshots/D1-Stair-FL2 1/hand_sos_tid0_176s.jpg"
+        }
+      ],
+      "stage1_falls": [
+        {
+          "video": "D1-Stair-FL2 1.mp4",
+          "timestamp_sec": 143.22,
+          "track_id": 0,
+          "spine_angle": 34.1,
+          "bbox_ratio": 1.14
+        }
+      ]
+    },
+    "D1-Stair-FL2 2.mp4": {
+      "video": "D1-Stair-FL2 2.mp4",
+      "duration_s": 139.05,
+      "frames": 1107,
+      "proc_seconds": 335.65,
+      "max_hand_step": 3,
+      "events": [
+        {
+          "video": "D1-Stair-FL2 2.mp4",
+          "timestamp_sec": 4.02,
+          "event_type": "Gesture",
+          "sub_type": "hand_sos",
+          "label": "HAND SOS [tid=2]",
+          "track_id": 2,
+          "confidence": 0.9,
+          "person_confidence": 0.83,
+          "snapshot": "/Users/developer/Library/Mobile Documents/com~apple~CloudDocs/Documents/Documents/sos_system/eval/accuracy_audit_20261126/snapshots/D1-Stair-FL2 2/hand_sos_tid2_4s.jpg"
+        },
+        {
+          "video": "D1-Stair-FL2 2.mp4",
+          "timestamp_sec": 10.68,
+          "event_type": "Gesture",
+          "sub_type": "hand_sos",
+          "label": "HAND SOS [tid=7]",
+          "track_id": 7,
+          "confidence": 0.9,
+          "person_confidence": 0.87,
+          "snapshot": "/Users/developer/Library/Mobile Documents/com~apple~CloudDocs/Documents/Documents/sos_system/eval/accuracy_audit_20261126/snapshots/D1-Stair-FL2 2/hand_sos_tid7_10s.jpg"
+        },
+        {
+          "video": "D1-Stair-FL2 2.mp4",
+          "timestamp_sec": 53.38,
+          "event_type": "Gesture",
+          "sub_type": "hand_sos",
+          "label": "HAND SOS [tid=2]",
+          "track_id": 2,
+          "confidence": 0.9,
+          "person_confidence": 0.87,
+          "snapshot": "/Users/developer/Library/Mobile Documents/com~apple~CloudDocs/Documents/Documents/sos_system/eval/accuracy_audit_20261126/snapshots/D1-Stair-FL2 2/hand_sos_tid2_53s.jpg"
+        },
+        {
+          "video": "D1-Stair-FL2 2.mp4",
+          "timestamp_sec": 83.4,
+          "event_type": "Gesture",
+          "sub_type": "hand_sos",
+          "label": "HAND SOS [tid=2]",
+          "track_id": 2,
+          "confidence": 0.9,
+          "person_confidence": 0.84,
+          "snapshot": "/Users/developer/Library/Mobile Documents/com~apple~CloudDocs/Documents/Documents/sos_system/eval/accuracy_audit_20261126/snapshots/D1-Stair-FL2 2/hand_sos_tid2_83s.jpg"
+        },
+        {
+          "video": "D1-Stair-FL2 2.mp4",
+          "timestamp_sec": 90.06,
+          "event_type": "Gesture",
+          "sub_type": "hand_sos",
+          "label": "HAND SOS [tid=0]",
+          "track_id": 0,
+          "confidence": 0.9,
+          "person_confidence": 0.87,
+          "snapshot": "/Users/developer/Library/Mobile Documents/com~apple~CloudDocs/Documents/Documents/sos_system/eval/accuracy_audit_20261126/snapshots/D1-Stair-FL2 2/hand_sos_tid0_90s.jpg"
+        },
+        {
+          "video": "D1-Stair-FL2 2.mp4",
+          "timestamp_sec": 137.42,
+          "event_type": "Gesture",
+          "sub_type": "hand_sos",
+          "label": "HAND SOS [tid=11]",
+          "track_id": 11,
+          "confidence": 0.9,
+          "person_confidence": 0.89,
+          "snapshot": "/Users/developer/Library/Mobile Documents/com~apple~CloudDocs/Documents/Documents/sos_system/eval/accuracy_audit_20261126/snapshots/D1-Stair-FL2 2/hand_sos_tid11_137s.jpg"
+        }
+      ],
+      "stage1_falls": []
+    },
+    "E1-Hall 1.mp4": {
+      "video": "E1-Hall 1.mp4",
+      "duration_s": 176.07,
+      "frames": 1402,
+      "proc_seconds": 248.45,
+      "max_hand_step": 3,
+      "events": [
+        {
+          "video": "E1-Hall 1.mp4",
+          "timestamp_sec": 9.04,
+          "event_type": "Gesture",
+          "sub_type": "hand_sos",
+          "label": "HAND SOS [tid=1]",
+          "track_id": 1,
+          "confidence": 0.9,
+          "person_confidence": 0.26,
+          "snapshot": "/Users/developer/Library/Mobile Documents/com~apple~CloudDocs/Documents/Documents/sos_system/eval/accuracy_audit_20261126/snapshots/E1-Hall 1/hand_sos_tid1_9s.jpg"
+        },
+        {
+          "video": "E1-Hall 1.mp4",
+          "timestamp_sec": 88.54,
+          "event_type": "Gesture",
+          "sub_type": "hand_sos",
+          "label": "HAND SOS [tid=13]",
+          "track_id": 13,
+          "confidence": 0.9,
+          "person_confidence": 0.21,
+          "snapshot": "/Users/developer/Library/Mobile Documents/com~apple~CloudDocs/Documents/Documents/sos_system/eval/accuracy_audit_20261126/snapshots/E1-Hall 1/hand_sos_tid13_88s.jpg"
+        }
+      ],
+      "stage1_falls": []
+    },
+    "E1-Hall 2.mp4": {
+      "video": "E1-Hall 2.mp4",
+      "duration_s": 43.94,
+      "frames": 350,
+      "proc_seconds": 91.24,
+      "max_hand_step": 2,
+      "events": [],
+      "stage1_falls": []
+    },
+    "fall1.mp4": {
+      "video": "fall1.mp4",
+      "duration_s": 17.06,
+      "frames": 853,
+      "proc_seconds": 138.26,
+      "max_hand_step": 0,
+      "events": [],
+      "stage1_falls": []
+    },
+    "fall2.mp4": {
+      "video": "fall2.mp4",
+      "duration_s": 15.4,
+      "frames": 385,
+      "proc_seconds": 81.98,
+      "max_hand_step": 1,
+      "events": [],
+      "stage1_falls": []
+    },
+    "fall3.mp4": {
+      "video": "fall3.mp4",
+      "duration_s": 12.76,
+      "frames": 319,
+      "proc_seconds": 52.8,
+      "max_hand_step": 0,
+      "events": [],
+      "stage1_falls": [
+        {
+          "video": "fall3.mp4",
+          "timestamp_sec": 12.2,
+          "track_id": 0,
+          "spine_angle": 50.6,
+          "bbox_ratio": 2.31
+        }
+      ]
+    },
+    "fall6.mp4": {
+      "video": "fall6.mp4",
+      "duration_s": 21.12,
+      "frames": 528,
+      "proc_seconds": 122.92,
+      "max_hand_step": 3,
+      "events": [
+        {
+          "video": "fall6.mp4",
+          "timestamp_sec": 5.28,
+          "event_type": "Gesture",
+          "sub_type": "hand_sos",
+          "label": "HAND SOS [tid=4]",
+          "track_id": 4,
+          "confidence": 0.9,
+          "person_confidence": 0.25,
+          "snapshot": "/Users/developer/Library/Mobile Documents/com~apple~CloudDocs/Documents/Documents/sos_system/eval/accuracy_audit_20261126/snapshots/fall6/hand_sos_tid4_5s.jpg"
+        }
+      ],
+      "stage1_falls": []
+    },
+    "fall7.m4v": {
+      "video": "fall7.m4v",
+      "duration_s": 10.68,
+      "frames": 268,
+      "proc_seconds": 46.0,
+      "max_hand_step": 0,
+      "events": [],
+      "stage1_falls": [
+        {
+          "video": "fall7.m4v",
+          "timestamp_sec": 9.68,
+          "track_id": 0,
+          "spine_angle": 1.5,
+          "bbox_ratio": 2.52
+        }
+      ]
+    },
+    "fall8.m4v": {
+      "video": "fall8.m4v",
+      "duration_s": 32.64,
+      "frames": 817,
+      "proc_seconds": 187.7,
+      "max_hand_step": 1,
+      "events": [],
+      "stage1_falls": []
+    },
+    "fall9.m4v": {
+      "video": "fall9.m4v",
+      "duration_s": 16.52,
+      "frames": 414,
+      "proc_seconds": 68.97,
+      "max_hand_step": 0,
+      "events": [],
+      "stage1_falls": []
+    },
+    "obj_01.avi": {
+      "video": "obj_01.avi",
+      "duration_s": 73.04,
+      "frames": 2189,
+      "proc_seconds": 497.97,
+      "max_hand_step": 3,
+      "events": [],
+      "stage1_falls": []
+    },
+    "obj_02.avi": {
+      "video": "obj_02.avi",
+      "duration_s": 150.03,
+      "frames": 4501,
+      "proc_seconds": 737.03,
+      "max_hand_step": 3,
+      "events": [],
+      "stage1_falls": []
+    },
+    "obj_03.avi": {
+      "video": "obj_03.avi",
+      "duration_s": 110.01,
+      "frames": 3297,
+      "proc_seconds": 840.62,
+      "max_hand_step": 1,
+      "events": [],
+      "stage1_falls": []
+    },
+    "obj_05.avi": {
+      "video": "obj_05.avi",
+      "duration_s": 159.53,
+      "frames": 4781,
+      "proc_seconds": 688.05,
+      "max_hand_step": 0,
+      "events": [],
+      "stage1_falls": []
+    },
+    "rtsp_hand1.mp4": {
+      "video": "rtsp_hand1.mp4",
+      "duration_s": 15.13,
+      "frames": 454,
+      "proc_seconds": 172.11,
+      "max_hand_step": 3,
+      "events": [
+        {
+          "video": "rtsp_hand1.mp4",
+          "timestamp_sec": 8.37,
+          "event_type": "Gesture",
+          "sub_type": "hand_sos",
+          "label": "HAND SOS [tid=0]",
+          "track_id": 0,
+          "confidence": 0.93,
+          "person_confidence": 0.93,
+          "snapshot": "/Users/developer/Library/Mobile Documents/com~apple~CloudDocs/Documents/Documents/sos_system/eval/accuracy_audit_20261126/snapshots/rtsp_hand1/hand_sos_tid0_8s.jpg"
+        }
+      ],
+      "stage1_falls": []
+    },
+    "rtsp_hand2.mp4": {
+      "video": "rtsp_hand2.mp4",
+      "duration_s": 13.37,
+      "frames": 401,
+      "proc_seconds": 96.85,
+      "max_hand_step": 2,
+      "events": [],
+      "stage1_falls": []
+    },
+    "rtsp_hand3.mp4": {
+      "video": "rtsp_hand3.mp4",
+      "duration_s": 11.1,
+      "frames": 333,
+      "proc_seconds": 110.21,
+      "max_hand_step": 3,
+      "events": [
+        {
+          "video": "rtsp_hand3.mp4",
+          "timestamp_sec": 4.13,
+          "event_type": "Gesture",
+          "sub_type": "hand_sos",
+          "label": "HAND SOS [tid=0]",
+          "track_id": 0,
+          "confidence": 0.9,
+          "person_confidence": 0.81,
+          "snapshot": "/Users/developer/Library/Mobile Documents/com~apple~CloudDocs/Documents/Documents/sos_system/eval/accuracy_audit_20261126/snapshots/rtsp_hand3/hand_sos_tid0_4s.jpg"
+        }
+      ],
+      "stage1_falls": []
+    }
+  }
+}

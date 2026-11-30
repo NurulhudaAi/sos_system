@@ -21,18 +21,22 @@ detectors/object_guardian.py
 import cv2
 import os
 import time
+import uuid
 import logging
 from pathlib import Path
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import List, Dict, Optional, Tuple
+from security import mask_url
 
+ROOT = Path(__file__).resolve().parent.parent
 logger = logging.getLogger(__name__)
 
 
 class ObjectGuardian:
     def __init__(self, cfg: dict):
         self.cfg                = cfg
-        self.alert_dir          = Path(cfg.get("alert_dir", "alerts"))
+        raw_alert_dir           = Path(cfg.get("alert_dir", "alerts"))
+        self.alert_dir          = raw_alert_dir if raw_alert_dir.is_absolute() else (ROOT / raw_alert_dir)
         self.alert_dir.mkdir(parents=True, exist_ok=True)
 
         # Thresholds
@@ -171,15 +175,16 @@ class ObjectGuardian:
                 logger.error(f"Base64 snapshot error: {e}")
                 return None
         try:
-            ts   = datetime.utcnow().strftime("%Y%m%d_%H%M%S")
-            path = self.alert_dir / f"{label}_{ts}.jpg"
+            ts   = datetime.now(timezone.utc).strftime("%Y%m%d_%H%M%S")
+            safe_label = "".join(c if c.isalnum() or c in ("_", "-") else "_" for c in str(label))
+            path = self.alert_dir / f"{safe_label}_{ts}_{uuid.uuid4().hex[:10]}.jpg"
             cv2.imwrite(str(path), frame)
 
             # Record in logs/alerts.log
-            log_dir = Path("logs")
+            log_dir = ROOT / "logs"
             log_dir.mkdir(parents=True, exist_ok=True)
             with open(log_dir / "alerts.log", "a", encoding="utf-8") as lf:
-                lf.write(f"{datetime.now().strftime('%Y-%m-%d %H:%M:%S')} | ALERT: OBJECT GUARDIAN | file={path.name} | label={label}\n")
+                lf.write(f"{datetime.now().strftime('%Y-%m-%d %H:%M:%S')} | ALERT: OBJECT GUARDIAN | file={path.name} | label={safe_label}\n")
             print(f"  [SNAPSHOT SAVED] {path} (logged to logs/alerts.log)")
             return str(path)
         except Exception as e:
@@ -314,10 +319,10 @@ class ObjectGuardian:
                             "confidence":         conf,
                             "bbox":               bbox,
                             "seconds_unattended": unattended_elapsed,
-                            "source_id":          source_id,
+                            "source_id":          mask_url(source_id),
                             "location":           location,
                             "image_path":         img_path,
-                            "timestamp":          datetime.utcnow().isoformat(),
+                            "timestamp":          datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
                             "alert_raised":       True,
                             "track_id":           tid,
                             "object_id":          tid,
@@ -389,10 +394,10 @@ class ObjectGuardian:
                                 "confidence":         t["confidence"],
                                 "bbox":               t["bbox"],
                                 "seconds_unattended": elapsed_unattended,
-                                "source_id":          source_id,
+                                "source_id":          mask_url(source_id),
                                 "location":           location,
                                 "image_path":         img_path,
-                                "timestamp":          datetime.utcnow().isoformat(),
+                                "timestamp":          datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
                                 "alert_raised":       True,
                                 "track_id":           tid,
                                 "object_id":          tid,

@@ -57,12 +57,37 @@ falls back exactly to the previous behavior (generic pose model only,
 no posture_class/posture_conf in the response) — fully backward
 compatible.
 """
-from fastapi import FastAPI, UploadFile, File, HTTPException, Response, Body, Query
+from fastapi import FastAPI, UploadFile, File, HTTPException, Response, Body, Query, Depends, Header
 from fastapi.responses import FileResponse
 from fastapi.middleware.cors import CORSMiddleware
 from typing import Optional, List, Dict, Any
 import uvicorn
+import os
 import yaml, time, io, logging
+try:  # [PROD] load .env so AI_SERVICE_KEY / CORS_ORIGINS apply when run outside docker
+    from dotenv import load_dotenv
+    load_dotenv(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".env"))
+except Exception:
+    pass
+from security import (check_api_key, cors_origins, is_allowed_frame_source,
+                      safe_child_path, mask_url, expected_api_key, is_production,
+                      verify_snapshot_access)
+
+MAX_UPLOAD_BYTES = int(os.getenv("MAX_UPLOAD_BYTES", str(10 * 1024 * 1024)))
+
+
+def _read_bounded_image(image: UploadFile) -> Optional[np.ndarray]:
+    """Read uploaded image with strict byte cap to prevent OOM DoS."""
+    data = image.file.read(MAX_UPLOAD_BYTES + 1)
+    if len(data) > MAX_UPLOAD_BYTES:
+        raise HTTPException(
+            status_code=413,
+            detail=f"Uploaded image exceeds maximum size ({MAX_UPLOAD_BYTES} bytes)",
+        )
+    if not data:
+        return None
+    arr = np.frombuffer(data, np.uint8)
+    return cv2.imdecode(arr, cv2.IMREAD_COLOR)
 from pathlib import Path
 import numpy as np
 import cv2
@@ -72,13 +97,42 @@ import socket
 logger = logging.getLogger("model_server")
 
 app = FastAPI()
+# [PROD] CORS origins configurable via CORS_ORIGINS (comma-separated).
+# Wildcard origins + credentials is unsafe (and rejected by browsers) → only
+# allow credentials when explicit origins are configured.
+_CORS = cors_origins()
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
-    allow_credentials=True,
+    allow_origins=_CORS,
+    allow_credentials=("*" not in _CORS),
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+
+def require_api_key(
+    x_api_key: Optional[str] = Header(None),
+    x_ai_service_key: Optional[str] = Header(None),
+):
+    """[PROD] Require `X-API-Key: <AI_SERVICE_KEY>`. Fails CLOSED in production.
+
+    `X-AI-Service-Key` is accepted as an alias because the Node.js backend
+    (cctv service → POST /api/camera/{code}/zones) uses that header name.
+    """
+    if is_production() and not expected_api_key():
+        raise HTTPException(
+            status_code=503,
+            detail="Server misconfigured: AI_SERVICE_KEY must be set in production",
+        )
+    if not check_api_key(x_api_key or x_ai_service_key):
+        raise HTTPException(status_code=401, detail="Invalid or missing X-API-Key")
+
+
+if not expected_api_key():
+    logging.getLogger("model_server").warning(
+        "[SECURITY] AI_SERVICE_KEY not set — model server API is UNAUTHENTICATED")
+    if is_production():
+        print("[SECURITY] [WARN] APP_ENV=production but AI_SERVICE_KEY is not set — API is open!")
 ROOT = Path(__file__).resolve().parent
 SNAPSHOT_ROOT = ROOT / "logs" / "snapshots"
 cfg = yaml.safe_load((ROOT/"config/thresholds.yaml").read_text())
@@ -184,16 +238,15 @@ def health():
         "clahe_enabled": CLAHE_ENABLED,
     }
 
-@app.post('/detect')
-async def detect(image: UploadFile = File(...)):
-    data = await image.read()
-    arr = np.frombuffer(data, np.uint8)
-    frame = cv2.imdecode(arr, cv2.IMREAD_COLOR)
+@app.post('/detect', dependencies=[Depends(require_api_key)])
+def detect(image: UploadFile = File(...)):
+    frame = _read_bounded_image(image)
     if frame is None:
         return {"detections": []}
     h, w = frame.shape[:2]
     try:
-        results = yolo(frame, conf=PERSON_CONF, classes=[0])
+        with _INFER_LOCK:
+            results = yolo(frame, conf=PERSON_CONF, classes=[0])
     except Exception as e:
         print('[model-server] inference error', e)
         return {"detections": []}
@@ -521,7 +574,7 @@ def _detect_objects(frame):
 import threading as _threading
 _INFER_LOCK = _threading.Lock()
 
-@app.post('/detect_all')
+@app.post('/detect_all', dependencies=[Depends(require_api_key)])
 def detect_all(image: UploadFile = File(...)):
     """Detect people (pose model, w/ keypoints, + optional posture_class
     from the custom fall-pose model) and objects (general COCO model) —
@@ -532,9 +585,7 @@ def detect_all(image: UploadFile = File(...)):
     queued behind it. Now a plain `def` (runs in Starlette's threadpool)
     with a lock around inference since Ultralytics models aren't
     thread-safe."""
-    data = image.file.read()
-    arr = np.frombuffer(data, np.uint8)
-    frame = cv2.imdecode(arr, cv2.IMREAD_COLOR)
+    frame = _read_bounded_image(image)
     if frame is None:
         return {"people": [], "objects": []}
     h, w = frame.shape[:2]
@@ -549,36 +600,42 @@ def detect_all(image: UploadFile = File(...)):
     return {"people": people, "objects": objects}
 
 @app.get('/snapshot/{filename}')
-async def get_snapshot(filename: str):
+async def get_snapshot(
+    filename: str,
+    sig: Optional[str] = Query(None),
+    x_api_key: Optional[str] = Header(None),
+):
     """Serve snapshot files from logs/snapshots directory."""
     filename = filename.strip('{}')
-    snapshot_path = SNAPSHOT_ROOT / filename
-    if not snapshot_path.exists():
-        raise HTTPException(status_code=404, detail=f"Snapshot not found: {filename}")
-    try:
-        if not snapshot_path.is_relative_to(SNAPSHOT_ROOT):
-            raise HTTPException(status_code=403, detail="Access denied")
-    except ValueError:
+    if not verify_snapshot_access(filename, sig=sig, api_key=x_api_key):
+        raise HTTPException(status_code=401, detail="Unauthorized snapshot access")
+    snapshot_path = safe_child_path(SNAPSHOT_ROOT, filename)  # [PROD] resolve() + containment
+    if snapshot_path is None:
         raise HTTPException(status_code=403, detail="Access denied")
+    if not snapshot_path.is_file():
+        raise HTTPException(status_code=404, detail=f"Snapshot not found: {filename}")
     return FileResponse(snapshot_path)
 
 @app.get('/snapshot/hand/{filename}')
-async def get_hand_snapshot(filename: str):
+async def get_hand_snapshot(
+    filename: str,
+    sig: Optional[str] = Query(None),
+    x_api_key: Optional[str] = Header(None),
+):
     """Serve hand SOS detection snapshot files."""
     filename = filename.strip('{}')
     if not filename.startswith('hand_sos_'):
         raise HTTPException(status_code=400, detail="Invalid hand SOS snapshot filename")
-    snapshot_path = SNAPSHOT_ROOT / filename
-    if not snapshot_path.exists():
-        raise HTTPException(status_code=404, detail=f"Hand snapshot not found: {filename}")
-    try:
-        if not snapshot_path.is_relative_to(SNAPSHOT_ROOT):
-            raise HTTPException(status_code=403, detail="Access denied")
-    except ValueError:
+    if not verify_snapshot_access(filename, sig=sig, api_key=x_api_key):
+        raise HTTPException(status_code=401, detail="Unauthorized snapshot access")
+    snapshot_path = safe_child_path(SNAPSHOT_ROOT, filename)  # [PROD] resolve() + containment
+    if snapshot_path is None:
         raise HTTPException(status_code=403, detail="Access denied")
+    if not snapshot_path.is_file():
+        raise HTTPException(status_code=404, detail=f"Hand snapshot not found: {filename}")
     return FileResponse(snapshot_path)
 
-@app.get('/snapshots/hand')
+@app.get('/snapshots/hand', dependencies=[Depends(require_api_key)])
 async def list_hand_snapshots(limit: int = 10):
     """List recent hand SOS detection snapshots."""
     if not SNAPSHOT_ROOT.exists():
@@ -604,7 +661,7 @@ async def list_hand_snapshots(limit: int = 10):
 
     return {"snapshots": snapshots, "total": len(snapshots)}
 
-@app.get('/api/incidents/latest')
+@app.get('/api/incidents/latest', dependencies=[Depends(require_api_key)])
 async def get_latest_incident():
     """Retrieve the most recent incident with snapshotUrl from MongoDB Atlas."""
     try:
@@ -618,18 +675,21 @@ async def get_latest_incident():
             return {"status": "ok", "incident": doc}
         return {"status": "empty", "incident": None}
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        logger.error(f"[get_latest_incident] DB query failed: {e}")
+        raise HTTPException(status_code=500, detail="Internal database error")
 
 # ─── Camera Frame Grab & Zone Management Endpoints ───────────────────────────
 
-@app.get('/api/camera/{cam_id}/frame')
-async def get_camera_frame(cam_id: str, source: Optional[str] = None):
+@app.get('/api/camera/{cam_id}/frame', dependencies=[Depends(require_api_key)])
+def get_camera_frame(cam_id: str, source: Optional[str] = None):
     """Grab a single fresh JPEG frame from camera cam_id for boundary drawing.
 
-    source can be passed directly as a query param (e.g. ?source=rtsp://...),
-    or cam_id will be resolved from sources.yaml, MongoDB cctv_cameras, or local file.
+    Resolves cam_id from sources.yaml or MongoDB cctv_cameras (including AES-256-GCM
+    encrypted rtsp_url_encrypted). Direct `?source=` override is disabled in
+    production unless ALLOW_CUSTOM_FRAME_SOURCE=true.
     """
-    input_source = source
+    from_query = bool(source is not None and str(source).strip() != "")
+    input_source = source.strip() if from_query else None
     if not input_source:
         # 1. Check sources.yaml
         sources_path = ROOT / "config" / "sources.yaml"
@@ -643,46 +703,64 @@ async def get_camera_frame(cam_id: str, source: Optional[str] = None):
             except Exception:
                 pass
 
-        # 2. Check MongoDB cctv_cameras
+        # 2. Check MongoDB cctv_cameras (with AES-256-GCM decryption support)
         if not input_source:
             try:
                 from config.env_manager import init_env
                 init_env(require_edit=False)
                 import database as db
                 database = db._get_db()
-                cam = database["cctv_cameras"].find_one({
-                    "$or": [
-                        {"code": cam_id},
-                        {"id": cam_id},
-                        {"name": cam_id},
-                        {"position_note": cam_id}
-                    ]
-                })
+                cam = database["cctv_cameras"].find_one(db._camera_match_query(cam_id))
                 if cam:
-                    input_source = (
-                        cam.get("rtsp_url") or
-                        cam.get("stream_url") or
-                        cam.get("path") or
-                        cam.get("source")
-                    )
+                    if cam.get("rtsp_url_encrypted") and cam.get("rtsp_iv"):
+                        input_source = db.decrypt_rtsp_url(
+                            cam["rtsp_url_encrypted"], cam["rtsp_iv"]
+                        )
+                    if not input_source:
+                        input_source = (
+                            cam.get("rtsp_url") or
+                            cam.get("stream_url") or
+                            cam.get("path") or
+                            cam.get("source")
+                        )
             except Exception as e:
                 logger.debug(f"[get_camera_frame] MongoDB lookup failed: {e}")
 
-        # 3. Fallback: check if cam_id itself is a file or stream
-        if not input_source and (Path(cam_id).exists() or cam_id.startswith("http") or cam_id.startswith("rtsp")):
-            input_source = cam_id
+        # 3. Dev-only fallback: allow cam_id itself if local file or stream in dev mode
+        if not input_source and not is_production():
+            if Path(cam_id).exists() or cam_id.startswith(("http://", "https://", "rtsp://")):
+                input_source = cam_id
 
     if not input_source:
         raise HTTPException(
             status_code=404,
-            detail=f"No video source found for camera '{cam_id}'. Pass ?source=<rtsp_or_path>"
+            detail=f"No video source found for camera '{cam_id}'"
         )
 
-    cap = cv2.VideoCapture(input_source)
+    # [PROD] Block local-file reads, cloud metadata SSRF, and untrusted ?source= overrides
+    if not is_allowed_frame_source(
+        str(input_source),
+        from_query_param=from_query,
+        allow_private_lan=(not from_query),
+        resolve_dns=True,
+    ):
+        raise HTTPException(
+            status_code=400,
+            detail="Source not allowed by security policy",
+        )
+
+    if str(input_source).startswith(("rtsp://", "rtsps://")):
+        os.environ["OPENCV_FFMPEG_CAPTURE_OPTIONS"] = (
+            "rtsp_transport;tcp|fflags;nobuffer|flags;low_delay|stimeout;5000000"
+        )
+        cap = cv2.VideoCapture(str(input_source), cv2.CAP_FFMPEG)
+    else:
+        cap = cv2.VideoCapture(str(input_source))
     if not cap.isOpened():
+        logger.warning(f"[get_camera_frame] cannot open {mask_url(str(input_source))}")
         raise HTTPException(
             status_code=500,
-            detail=f"Failed to open video source for '{cam_id}': {input_source}"
+            detail=f"Failed to open video source for '{cam_id}'"  # [PROD] never echo RTSP credentials
         )
 
     ret, frame = cap.read()
@@ -701,23 +779,24 @@ async def get_camera_frame(cam_id: str, source: Optional[str] = None):
     return Response(content=buf.tobytes(), media_type="image/jpeg")
 
 
-@app.get('/api/camera/{cam_id}/zones')
+@app.get('/api/camera/{cam_id}/zones', dependencies=[Depends(require_api_key)])
 async def get_camera_zones(cam_id: str):
     """Retrieve active boundary zones for camera cam_id."""
-    from pipeline import get_zone_manager
+    from pipeline import get_zone_manager, ZoneManager
     zm = get_zone_manager(cam_id)
-    if zm and zm.zones:
-        return {"cam_id": cam_id, "zones": zm.zones, "source": "memory"}
+    if zm is not None:
+        safe_mem = [ZoneManager._sanitize_zone_value(z) for z in zm.zones]
+        return {"cam_id": cam_id, "zones": safe_mem, "source": "memory"}
 
     try:
         from config.env_manager import init_env
         init_env(require_edit=False)
         import database as db
-        db_zones = db.get_camera_zones(cam_id)
-        if db_zones:
+        db_zones = db.find_camera_zones(cam_id)
+        if db_zones is not None:
             return {"cam_id": cam_id, "zones": db_zones, "source": "mongodb"}
-    except Exception:
-        pass
+    except Exception as e:
+        logger.debug(f"[get_camera_zones] MongoDB lookup failed for {cam_id}: {e}")
 
     zones_path = ROOT / "config" / "zones.yaml"
     if zones_path.exists():
@@ -733,7 +812,7 @@ async def get_camera_zones(cam_id: str):
     return {"cam_id": cam_id, "zones": [], "source": "none"}
 
 
-@app.post('/api/camera/{cam_id}/zones')
+@app.post('/api/camera/{cam_id}/zones', dependencies=[Depends(require_api_key)])
 async def save_camera_zones(cam_id: str, payload: Any = Body(...)):
     """Save zones for camera cam_id to MongoDB and hot-reload in-memory ZoneManager."""
     zones = None
@@ -772,4 +851,8 @@ async def save_camera_zones(cam_id: str, payload: Any = Body(...)):
 
 if __name__=='__main__':
     # port8000
-    uvicorn.run(app, host='127.0.0.1', port=8000, log_level='info')
+    # [PROD] Was hard-coded to 127.0.0.1 → unreachable from the pipeline container
+    # in docker-compose (healthcheck still passed because it curls localhost).
+    _host = os.getenv("MODEL_SERVER_HOST", "0.0.0.0")
+    _port = int(os.getenv("MODEL_SERVER_PORT", "8000"))
+    uvicorn.run(app, host=_host, port=_port, log_level='info')

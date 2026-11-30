@@ -16,6 +16,8 @@ services:
       - .env
     environment:
       - APP_ENV=${APP_ENV:-production}
+      # [PROD] must listen on all interfaces so the pipeline container can reach it
+      - MODEL_SERVER_HOST=0.0.0.0
     # สำหรับเครื่อง Server ที่มี NVIDIA GPU ให้เปิดใช้ส่วน deploy ด้านล่างและตั้งค่า TORCH_INDEX_URL=https://download.pytorch.org/whl/cu121
     # deploy:
     #   resources:
@@ -67,3 +69,12 @@ services:
       - ./config:/app/config
       - ./videos:/app/videos
     restart: unless-stopped
+    stop_grace_period: 30s
+    # [PROD] Supervisor writes logs/heartbeat/_supervisor.json every 5s.
+    # Per-camera liveness is in logs/heartbeat/<cam>.json and cctv_cameras.ai_status.
+    healthcheck:
+      test: ["CMD", "python3", "-c", "import os,sys,time; p='/app/logs/heartbeat/_supervisor.json'; sys.exit(0 if os.path.exists(p) and time.time()-os.path.getmtime(p) < 60 else 1)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 60s
