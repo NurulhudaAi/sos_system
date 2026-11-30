@@ -464,6 +464,7 @@ def run_video_pipeline(
             hand_recent_sos.pop(tid, None)
 
         all_bboxes = [d["bbox"] for d in assigned]
+        visible_tids = {int(d["track_id"]) for d in assigned}
 
         for det in assigned:
             bbox = det["bbox"]
@@ -627,7 +628,7 @@ def run_video_pipeline(
                     if (
                         can_emit
                         and not hand_ev.get(tid)
-                        and not spatial_dedup.should_suppress("hand_sos", cx, cy, now_t, cooldown_sec=hand_cooldown)
+                        and not spatial_dedup.should_suppress("hand_sos", cx, cy, now_t, cooldown_sec=hand_cooldown, track_id=tid, visible_tids=visible_tids)
                     ):
                         is_pose_fused = bool(
                             head_res.get("time_held", 0.0) >= 1.0
@@ -669,7 +670,7 @@ def run_video_pipeline(
                     head_res.get("triggered")
                     and can_emit_pose
                     and not hand_recently_emitted
-                    and not spatial_dedup.should_suppress("pose_sos", cx, cy, now_t, cooldown_sec=pose_cooldown)
+                    and not spatial_dedup.should_suppress("pose_sos", cx, cy, now_t, cooldown_sec=pose_cooldown, track_id=tid, visible_tids=visible_tids)
                 ):
                     is_hand_co = bool(hs >= 1 or hand_consec3.get(tid, 0) >= 1)
                     held_s = head_res.get("time_held", 0.0)
@@ -723,7 +724,7 @@ def run_video_pipeline(
                     is_flap = bool(prev_ts is not None and (now_t - prev_ts) < dedup_win)
                     if is_flap or fall_ev.get(tid):
                         fall_ev[tid] = True
-                    elif spatial_dedup.should_suppress("fall", cx, cy, now_t, cooldown_sec=dedup_win):
+                    elif spatial_dedup.should_suppress("fall", cx, cy, now_t, cooldown_sec=dedup_win, track_id=tid, visible_tids=visible_tids):
                         fall_ev[tid] = True
                     else:
                         ev_conf = fr.get("event_confidence") or (0.95 if is_critical else 0.88)
