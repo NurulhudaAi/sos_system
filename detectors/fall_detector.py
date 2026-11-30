@@ -725,6 +725,31 @@ class FallDetector:
         # Foreshortened floor collapse (person falls along the camera's line-of-sight, e.g. in an aisle):
         # Even if 2D projected spine angle is 40-70 deg, the person's head (y1) drops sharply toward
         # their feet (y2 stays on the floor), height shrinks relative to standing height, and aspect ratio widens.
+        # Standing behind a counter / desk / shelf: the lower body is hidden, so
+        # the box shrinks (looks like an in-place collapse) and, without visible
+        # hips, none of the upright checks can pass -- the person could never
+        # "recover" and a fall was confirmed after a brief bend behind a counter.
+        # Upright here = head clearly above level shoulders while hips, knees and
+        # ankles are all hidden. A real foreshortened floor fall keeps the
+        # hips/legs (nearest the camera) visible, or puts the head below the
+        # shoulders, so it is not matched.
+        # Head = most confident of nose / eyes / ears (a headscarf or a turned
+        # face can hide the nose while the eyes or ears stay visible).
+        head_kp = max((_kp(kps, i) for i in range(5)), key=lambda p: float(p[2]))
+        lower_hidden = not any(
+            _vis(_kp(kps, i), 0.35) for i in (L_HIP, R_HIP, L_KNEE, R_KNEE, L_ANKLE, R_ANKLE)
+        )
+        occluded_upright = False
+        if lower_hidden and _vis(head_kp, 0.25) and _vis(ls, 0.25) and _vis(rs, 0.25):
+            sh_mid_x = (ls[0] + rs[0]) / 2.0
+            sh_mid_y = (ls[1] + rs[1]) / 2.0
+            head_dy = sh_mid_y - float(head_kp[1])   # > 0: head above the shoulders
+            head_dx = abs(float(head_kp[0]) - sh_mid_x)
+            # Scale by the box, not shoulder width: seen side-on the shoulders
+            # are only a few pixels apart. Head-to-shoulder direction must be
+            # closer to vertical than horizontal (lying = head beside shoulders).
+            occluded_upright = bool(head_dy >= 0.15 * max(1.0, box_h) and head_dy >= head_dx)
+
         detect_foreshortened_fall = False
         if stand_ref is not None and self._was_upright.get(tid, False):
             ref_h_norm, ref_w, ref_cx, ref_y1, ref_y2, ref_ratio = stand_ref
@@ -778,6 +803,7 @@ class FallDetector:
             )
             guards_ok = bool(
                 not is_seated_resting
+                and not occluded_upright
                 and not is_bench_recline
                 and not is_edge_fragment
                 and not bottom_truncated
@@ -832,7 +858,7 @@ class FallDetector:
 
         is_sitting = bool((is_sitting_geom or is_seated_resting) and not detect_lying_height)
         is_crouching = bool(is_crouching_geom and not detect_lying_height)
-        is_upright = bool((is_upright_now or is_standing_legs_extended) and not detect_lying_height)
+        is_upright = bool((is_upright_now or is_standing_legs_extended or occluded_upright) and not detect_lying_height)
         is_vert_bbox = bool(is_vert_bbox_now and not detect_lying_height)
 
         # ── Velocity history ──

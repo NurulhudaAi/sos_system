@@ -362,6 +362,7 @@ def run_video_pipeline(
 
     _hand_last_ts: Dict[int, float] = {}
     _pose_last_ts: Dict[int, float] = {}
+    hand_step_log: Dict[Tuple[int, str], Dict[int, float]] = {}  # (tid, side) -> {step: time entered}
     _fall_last_ts: Dict[int, float] = {}
     _stage1_fall_logged: Dict[int, float] = {}
     hand_ev: Dict[int, bool] = {}
@@ -603,6 +604,10 @@ def run_video_pipeline(
                             side_miss[sname] = 0
                     if cur_s != prev_s:
                         side_t[sname] = now_t
+                        if cur_s > prev_s:
+                            hand_step_log.setdefault((tid, sname), {})[cur_s] = now_t
+                        if cur_s == 0:
+                            hand_step_log.pop((tid, sname), None)
                     elif cur_s >= 1 and (now_t - side_t.get(sname, now_t)) > 2.8:
                         cur_s = 0
                         side_c3[sname] = 0
@@ -650,6 +655,7 @@ def run_video_pipeline(
                             "person_confidence": round(conf, 2),
                             "cx": round(cx, 4),
                             "snapshot": str(snap_file),
+                            "features": _hand_sos_features(kp, h, w, side_c3, hand_step_log, tid, now_t),
                         })
                         _hand_last_ts[tid] = now_t
                         if is_pose_fused:
@@ -1046,10 +1052,40 @@ def _prf(tp: int, fp: int, fn: int) -> Tuple[Optional[float], Optional[float], O
     return prec, rec, f1
 
 
+def _hand_sos_features(kp, h, w, side_c3, step_log, tid, now_t) -> Dict[str, Any]:
+    """Geometry of the hand that triggered a Hand SOS alert (for FP analysis)."""
+    side = max(("left", "right"), key=lambda s_: side_c3.get(s_, 0))
+    wi, ei, si = (9, 7, 5) if side == "left" else (10, 8, 6)
+    k = np.asarray(kp, dtype=float)
+    def pt(i):
+        return float(k[i][0]), float(k[i][1]), float(k[i][2])
+    nx, ny, nc = pt(0)
+    wx, wy, wc = pt(wi); ex, ey, ec = pt(ei); sx, sy, sc = pt(si)
+    lsx, _, _ = pt(5); rsx, _, _ = pt(6)
+    sh_w = max(25.0, abs(lsx - rsx))
+    face_pts = [pt(i) for i in range(0, 5) if pt(i)[2] >= 0.3]
+    d_face = min((((wx - fx) ** 2 + (wy - fy) ** 2) ** 0.5 for fx, fy, _ in face_pts), default=-1.0)
+    steps = step_log.get((tid, side), {})
+    t1 = steps.get(1)
+    return {
+        "side": side,
+        "wrist_conf": round(wc, 2),
+        "wrist_nose_d_sh": round(((wx - nx) ** 2 + (wy - ny) ** 2) ** 0.5 / sh_w, 2),
+        "wrist_face_min_d_sh": round(d_face / sh_w, 2) if d_face >= 0 else None,
+        "wrist_above_nose_sh": round((ny - wy) / sh_w, 2),
+        "wrist_above_shoulder_sh": round((sy - wy) / sh_w, 2),
+        "forearm_sh": round((((wx - ex) ** 2 + (wy - ey) ** 2) ** 0.5) / sh_w, 2) if ec >= 0.3 else None,
+        "upper_arm_sh": round((((ex - sx) ** 2 + (ey - sy) ** 2) ** 0.5) / sh_w, 2) if ec >= 0.3 else None,
+        "sh_w_px": round(sh_w, 1),
+        "secs_since_step1": round(now_t - t1, 2) if t1 is not None else None,
+        "step_times": {str(k_): round(v - (t1 or v), 2) for k_, v in sorted(steps.items())},
+    }
+
+
 def main():
     parser = argparse.ArgumentParser(description="Full Accuracy Benchmark (Fall, Hand SOS, Pose SOS)")
-    parser.add_argument("--cctv-dir", type=str, default="/Users/nurulhudaadamishaq/Downloads/Today dataset videos")
-    parser.add_argument("--clips-dir", type=str, default="/Users/nurulhudaadamishaq/Downloads/eval_videos")
+    parser.add_argument("--cctv-dir", type=str, default=os.path.expanduser(os.getenv("SOS_CCTV_DIR", "~/Downloads/Today dataset videos")))
+    parser.add_argument("--clips-dir", type=str, default=os.path.expanduser(os.getenv("SOS_CLIPS_DIR", "~/Downloads/eval_videos")))
     parser.add_argument("--labels-dir", type=str, default=str(ROOT / "eval" / "labels"))
     parser.add_argument("--out-dir", type=str, default=str(ROOT / "eval" / "accuracy_audit_20261126"))
     parser.add_argument("--cache-dir", type=str, default="/tmp/sos_yolo_cache")
