@@ -82,6 +82,12 @@ class FallDetector:
         # (floor in front of a sofa overlaps the sofa bbox in image space)
         # must be on furniture continuously this long before fall timers reset.
         self.furniture_grace_s     = cfg.get("furniture_grace_seconds", 1.0)
+        # A person lying on the floor (not on furniture) for this long is
+        # treated as fallen even if the fall itself was never observed, e.g.
+        # the track ID switched mid-fall or the worker restarted. 0 disables.
+        self.unexplained_lying_s   = cfg.get("unexplained_lying_seconds", 30.0)
+        # Short gaps in the lying signal (keypoint noise) tolerated by that timer.
+        self.unexplained_gap_s     = cfg.get("unexplained_lying_gap_seconds", 2.0)
         self.history_len           = cfg.get("history_len",            16)
         self.spike_thresh_norm     = cfg.get("spike_thresh_norm",       0.18)
         self.motion_thresh_norm    = cfg.get("motion_thresh_norm",      0.02)
@@ -121,6 +127,9 @@ class FallDetector:
         self._recovery_streak       = {}   # tid -> int consecutive upright/sitting recovery frames
         self._furniture_streak      = {}   # tid -> int consecutive on_furniture frames
         self._furniture_since       = {}   # tid -> timestamp the current on_furniture run began
+        self._unexplained_since     = {}   # tid -> timestamp floor lying began with no fall evidence
+        self._unexplained_last      = {}   # tid -> last timestamp that lying signal was seen
+        self._unexplained_fired     = {}   # tid -> bool (fall evidence came from prolonged lying)
 
         # NEW: last confidently-measured spine angle per track, so a
         # frame with missing/low-confidence keypoints doesn't silently
@@ -167,6 +176,9 @@ class FallDetector:
             self._recovery_streak,
             self._furniture_streak,
             self._furniture_since,
+            self._unexplained_since,
+            self._unexplained_last,
+            self._unexplained_fired,
         ):
             d.pop(tid, None)
         logger.debug("cleanup_track: cleared state for tid=%s", tid)
@@ -1115,6 +1127,45 @@ class FallDetector:
             danger_lying = False
             is_critical = False
 
+        # ── Prolonged floor lying without an observed fall ──
+        # The evidence gate below exists so a person resting on a bench who was
+        # never seen standing does not raise a fall. But the same gate also hid
+        # a real victim whose fall was never observed by THIS track (tracker ID
+        # switch mid-fall, worker restart, detector outage): they are already
+        # horizontal on their first frame, so they never get evidence. For an
+        # SOS system a missed victim is worse than a false alarm, so lying on
+        # the floor (not on furniture) long enough counts as evidence itself.
+        lying_on_floor_now = bool(
+            (is_down_basic or strong_lying_geometry or model_confident_lying or detect_lying_height)
+            and not (is_sitting or has_upright_torso or is_upright or is_crouching)
+            and not on_furniture
+        )
+        if (
+            self.unexplained_lying_s > 0
+            and not self._was_upright.get(tid, False)
+            and not self._has_fall_transition.get(tid, False)
+        ):
+            if lying_on_floor_now:
+                u_start = self._unexplained_since.setdefault(tid, now)
+                self._unexplained_last[tid] = now
+                if (now - u_start) >= self.unexplained_lying_s:
+                    self._has_fall_transition[tid] = True
+                    self._unexplained_fired[tid] = True
+                    self._ground_time.setdefault(tid, u_start)
+                    self._since.setdefault(tid, u_start)
+                    ground_t = self._ground_time[tid]
+                    time_lying = round(max(0.0, now - ground_t), 1)
+                    danger_lying = time_lying >= self.danger_lying_s
+                    is_down = True
+                    is_fallen = True
+                    logger.info(
+                        "tid=%s PROLONGED FLOOR LYING without observed fall (%.1fs) -> treated as fallen",
+                        tid, now - u_start,
+                    )
+            elif (now - self._unexplained_last.get(tid, now)) > self.unexplained_gap_s:
+                self._unexplained_since.pop(tid, None)
+                self._unexplained_last.pop(tid, None)
+
         # ── Pre-existing resting/lying on furniture suppression ──
         # A true Fall requires evidence of a fall event:
         # Either the person was observed standing/upright prior to being down,
@@ -1223,6 +1274,7 @@ class FallDetector:
             "is_fallen":                 bool(is_fallen),
             "is_down":                   bool(is_down),
             "has_fall_evidence":         bool(has_fall_evidence),
+            "unexplained_lying":         bool(self._unexplained_fired.get(tid, False)),
             "on_furniture":              bool(on_furniture),
             "is_sitting":                bool(is_sitting),
             "is_seated_resting":         bool(is_seated_resting),
