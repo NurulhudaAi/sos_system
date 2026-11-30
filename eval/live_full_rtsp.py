@@ -67,6 +67,7 @@ from detectors.object_guardian import ObjectGuardian
 from detectors.fall_detector import FallDetector
 from detectors.hand_sos_detector import HandSOSDetector
 from database import insert_incident, health_check  # ต้อง import หลังโหลด .env เท่านั้น
+from security import mask_url  # ซ่อน user:password ใน RTSP URL ก่อน print/log
 
 # AlertDispatcher: ลองทุก module name ที่พบได้บ่อยในโปรเจกต์แบบนี้ ก่อน fallback
 AlertDispatcher = None
@@ -269,7 +270,7 @@ def run_live(rtsp_url, detector_url, obj_cfg, fall_cfg, hand_cfg,
 
     signal.signal(signal.SIGINT, _handle_sigint)
 
-    print(f"▶ เชื่อมต่อ RTSP: {rtsp_url}")
+    print(f"▶ เชื่อมต่อ RTSP: {mask_url(rtsp_url)}")
     print(f"  detector: {detector_url}  |  location: {location}  |  source_id: {source_id}")
     print(f"  sample_fps: {sample_fps}")
     print(f"  ตรวจจับ: fall + hand_sos + object_left/theft")

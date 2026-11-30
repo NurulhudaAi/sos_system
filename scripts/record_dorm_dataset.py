@@ -43,9 +43,10 @@ try:
     from dotenv import load_dotenv
     load_dotenv(ROOT / ".env")
 except ImportError:
-    pass
+    print("⚠️  ไม่มี python-dotenv ติดตั้ง — .env จะไม่ถูกโหลด (pip install python-dotenv)")
 
 from stream_reader import LatestFrameReader
+from security import mask_url  # hide user:password in stream URLs before logging/saving
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
 logger = logging.getLogger("recorder")
@@ -281,10 +282,10 @@ def start_recorder(source: str, port: int = 8082, max_minutes: int = 60):
     w, h = 1920, 1080
 
     if is_rtsp:
-        logger.info(f"Connecting to RTSP Stream: {source[:45]}...")
+        logger.info(f"Connecting to RTSP Stream: {mask_url(source)}")
         reader = LatestFrameReader(source, name="dorm_recorder")
         if not reader.start():
-            logger.error(f"❌ Failed to start stream from {source}")
+            logger.error(f"❌ Failed to start stream from {mask_url(source)}")
             return
         # Fetch one sample frame to detect geometry
         for _ in range(30):
@@ -297,7 +298,7 @@ def start_recorder(source: str, port: int = 8082, max_minutes: int = 60):
         src = int(source) if source.isdigit() else source
         cap = cv2.VideoCapture(src)
         if not cap.isOpened():
-            logger.error(f"❌ Failed to open video source: {src}")
+            logger.error(f"❌ Failed to open video source: {mask_url(str(src))}")
             return
         w = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH) or 1920)
         h = int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT) or 1080)
@@ -372,7 +373,7 @@ def start_recorder(source: str, port: int = 8082, max_minutes: int = 60):
         dataset_meta = {
             "session_id": f"dorm_{timestamp_str}",
             "created_at": datetime.now(timezone.utc).isoformat(),
-            "source": source,
+            "source": mask_url(source),  # labels JSON may be committed — never store credentials
             "duration_seconds": round(final_elapsed, 2),
             "frame_count": frame_count,
             "fps": round(frame_count / max(1e-3, final_elapsed), 2),
