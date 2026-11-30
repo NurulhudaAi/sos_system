@@ -27,8 +27,7 @@ _LATIN_FONT_CANDIDATES = [
 _THAI_FONT_CANDIDATES = [
     "/usr/share/fonts/truetype/noto/NotoSansThai-Regular.ttf",
     "/usr/share/fonts/truetype/tlwg/Sarabun.ttf",
-    "/Users/nurulhudaadamishaq/Library/Fonts/removed_by_sos_backup_20260430_223819/NotoSansThai-Regular.ttf",
-    "/Users/nurulhudaadamishaq/Library/Fonts/NotoSansThai-Regular.ttf",
+    str(Path.home() / "Library/Fonts/NotoSansThai-Regular.ttf"),  # macOS per-user install
     "/Library/Fonts/NotoSansThai-Regular.ttf",
     "/System/Library/Fonts/Thonburi.ttf",
 ]
