@@ -425,10 +425,10 @@ def run_video_pipeline(
             tracker.update([])
             assigned = []
 
-        if odets:
-            zones.update_auto_furniture(
-                odets, w, h, person_bboxes=[d["bbox"] for d in assigned] if assigned else None
-            )
+        zones.update_auto_furniture(
+            odets, w, h, person_bboxes=[d["bbox"] for d in assigned] if assigned else None,
+            now=frame_ts,
+        )
 
         # Unconditional per-frame track cleanup (mirrors fixed main.py)
         alive = set(tracker.tracks.keys())
