@@ -1,3 +1,19 @@
+# Fall: Person Behind a Counter — 2026-11-30
+
+| Severity | File(s) | Change |
+|---|---|---|
+| **High** | `detectors/fall_detector.py` | A person who bent down behind a counter and stood up again was confirmed as fallen ~4 s later: with hips, knees and ankles hidden, no upright check could pass, so the person never "recovered". Upright is now also recognised when the head is clearly above the shoulders (direction closer to vertical than horizontal) while the whole lower body is hidden; this also blocks the foreshortened-collapse path for that pose. |
+| Eval | `eval/eval_folder.py`, `eval/benchmark_accuracy.py` | New `eval_folder.py` runs the production pipeline on `positive/` and `negative/` video folders and reports every alert with its snapshot. The benchmark records hand geometry for each Hand SOS alert (`features`) for false-positive analysis. |
+| Tests | `tests/test_fall_occluded_upright.py` | Reproduces the counter case; fails before the fix. 128 tests total. |
+
+Results on `eval_videos/videos` (12 positive, 7 negative, ~25 min; `eval/folder_eval_occlusion_fix`): the two false falls on the person behind the counter (positive7, rtsp9) and one in negative5 are gone; no other alert changed. The CCTV benchmark is unchanged (Fall 4/4, Pose SOS 4/4, Hand SOS 5 TP / 3 FP).
+
+Hand SOS counts only the 3-step Signal for Help; raised open hands (positive3, rtsp3) are correct non-alerts.
+
+Still open from the same review: a person lying far back in the frame is missed (positive7 / rtsp9 ~55 s, rtsp5 ~165 s); a real Signal for Help in positive6 is missed; Pose SOS fired on a seated person (rtsp6 153 s); people deliberately lying on the floor (negative5) raise a fall alert.
+
+---
+
 # Minor Fixes — 2026-11-30
 
 Last batch of the production readiness review (same PR #16).
