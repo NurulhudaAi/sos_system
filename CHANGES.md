@@ -1,3 +1,21 @@
+# Security, Reliability & Accuracy Fixes — 2026-11-30
+
+Pull requests #11–#14.
+
+| PR | Severity | File(s) | Change |
+|---|---|---|---|
+| **#11** | Critical (Sec) | `eval/live_full_rtsp.py`, `scripts/record_dorm_dataset.py`, `archive/eval/debug_rtsp_skeleton.py`, `.env.example` | Removed hardcoded camera RTSP usernames/passwords from scripts in this public repo. URLs now come from `RTSP_URL` / `DORM_RTSP_URL` in `.env`, and every print, log, and saved label goes through `security.mask_url()` (`rtsp://***@host/path`). |
+| **#12** | High | `pipeline.py`, `model_server.py`, `main.py` | Zone configs are validated on save and on load (`compile_zone()` / `validate_zones()`): coordinates must be finite and within 0–1, polygons need ≥3 points and non-zero area, rectangles need `x1<x2`, `y1<y2`; caps of 50 zones / 200 points. `POST /api/camera/{code}/zones` returns **400** with reasons and saves nothing. Before, a single `null` coordinate crashed the worker at startup and stopped the camera; pixel coordinates or empty point lists silently disabled detection or became full-frame. `ZoneManager.reload_zones()` now skips bad zones with a warning instead of raising. |
+| **#14** | High | `detectors/fall_detector.py`, `config/thresholds.yaml` | New `fall.furniture_grace_seconds` (default `1.0`). A floor fall in front of a sofa was never confirmed because the hips grazed the sofa bbox and reset the fall timers on every graze (`fall1.mp4`: ~18 resets). A track seen upright must now stay on furniture continuously for the grace period before timers reset. Fall recall **88.9% → 100%** with 0 false positives and false alarms/hour unchanged (4.68). Set to `0` for the old behaviour. |
+| **#14** | Critical | `model_server.py` | Moved `numpy` / `cv2` / `pathlib` imports above `_read_bounded_image()`. Its `Optional[np.ndarray]` annotation is evaluated at definition time on Python 3.11 (the container image), so the model server raised `NameError` on startup. |
+| **#14** | High | `Dockerfile` | Installs `libegl1` and `libgles2`. MediaPipe needs EGL/GLES at import time even on CPU; without them Hand SOS was silently disabled in the container (`libEGL.so.1: cannot open shared object file`). Verified in a rebuilt image: model server healthy, `HandSOSDetector ready`. |
+| **#13** | Process | 38 files, `README.md`, `CONTRIBUTING.md`, `.github/` | Codebase is English-only: comments, docstrings, logs, docs, and eval labels translated; README rewritten for the current layout. Added `CONTRIBUTING.md` (branch naming, Conventional Commits, PR rules), a PR template, and a CI check (`scripts/check_english_only.py`) that fails on Thai text in files or commit messages. |
+| **Tests** | QA | `tests/test_zone_validation.py`, `tests/test_fall_furniture_grace.py` | +15 zone-validation tests and +6 furniture-grace tests (68 total). The repeated-graze test fails on the pre-fix code. |
+
+> ⚠️ Action needed: rotate the camera / NVR password — the old credentials removed in #11 are still in git history (see "Still open" at the bottom).
+
+---
+
 # Production Security & Bug Audit Fixes (#1–#18) — 2026-11-26
 
 | # | Severity | File(s) | Fix Summary |
@@ -62,4 +80,5 @@
 
 ## Still open (not code, needs you to act)
 - **Rotate the MongoDB Atlas password and purge `.env` from git history** with `git filter-repo` or BFG — this is the highest-priority item overall and isn't a code fix.
-- **`record_only_dangerous: false`** in `thresholds.yaml` — currently overrides the code default (`True`), so even LOG-level falls get recorded/dispatched. Fine for testing, but worth revisiting before production to cut noise.
+- **Rotate the camera / NVR password** — the RTSP credentials removed from scripts in #11 are still in this public repo's git history (first added in #9). Removing them from code does not revoke them.
+- **`record_only_dangerous: true`** in `thresholds.yaml` — only critical events are recorded. Set it to `false` temporarily during lab testing so test events are visible, then switch it back.
