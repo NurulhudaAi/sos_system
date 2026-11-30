@@ -78,6 +78,10 @@ class FallDetector:
         self.warning_s             = cfg.get("warning_seconds",         2.0)  # FIX 2: slow-fall fallback
         self.confirm_s             = cfg.get("confirm_seconds",         4.0)  # FIX 1: was 8.0/9.0
         self.critical_s            = cfg.get("critical_seconds",       30.0)
+        # A track that was seen upright and then goes down next to furniture
+        # (floor in front of a sofa overlaps the sofa bbox in image space)
+        # must be on furniture continuously this long before fall timers reset.
+        self.furniture_grace_s     = cfg.get("furniture_grace_seconds", 1.0)
         self.history_len           = cfg.get("history_len",            16)
         self.spike_thresh_norm     = cfg.get("spike_thresh_norm",       0.18)
         self.motion_thresh_norm    = cfg.get("motion_thresh_norm",      0.02)
@@ -116,6 +120,7 @@ class FallDetector:
         self._foreshortened_since   = {}   # tid -> float timestamp for foreshortened floor fall hysteresis
         self._recovery_streak       = {}   # tid -> int consecutive upright/sitting recovery frames
         self._furniture_streak      = {}   # tid -> int consecutive on_furniture frames
+        self._furniture_since       = {}   # tid -> timestamp the current on_furniture run began
 
         # NEW: last confidently-measured spine angle per track, so a
         # frame with missing/low-confidence keypoints doesn't silently
@@ -161,6 +166,7 @@ class FallDetector:
             self._foreshortened_since,
             self._recovery_streak,
             self._furniture_streak,
+            self._furniture_since,
         ):
             d.pop(tid, None)
         logger.debug("cleanup_track: cleared state for tid=%s", tid)
@@ -1162,19 +1168,32 @@ class FallDetector:
         # Lying on furniture is resting, not a floor fall. Reset all down/ground
         # timers when sustained on furniture, while tolerating a 1-2 frame bbox-edge
         # graze if the person had ALREADY collapsed on the floor outside furniture.
+        # A track that was upright gets `furniture_grace_s` of continuous
+        # on-furniture time before anything is touched: someone who falls onto
+        # the floor in front of a sofa has hips that jitter in and out of the
+        # sofa bbox, and resetting on every short graze meant the 10s timer never
+        # completed (fall1.mp4: grazes of 0.02-0.66s reset it ~18 times).
         if on_furniture:
             f_streak = self._furniture_streak.get(tid, 0) + 1
             self._furniture_streak[tid] = f_streak
+            f_since = self._furniture_since.setdefault(tid, now)
+            in_grace = bool(
+                self._was_upright.get(tid, False)
+                and (now - f_since) < self.furniture_grace_s
+            )
             already_floor_collapsed = bool(
                 self._was_upright.get(tid, False)
                 and time_down_val >= 1.5
                 and f_streak < 3
             )
-            is_down = False
-            is_fallen = False
-            danger_lying = False
-            is_critical = False
-            if not already_floor_collapsed:
+            if in_grace:
+                pass  # brief graze: treat this frame as floor, keep all timers
+            else:
+                is_down = False
+                is_fallen = False
+                danger_lying = False
+                is_critical = False
+            if not in_grace and not already_floor_collapsed:
                 ground_t = None
                 time_lying = None
                 time_down_val = 0.0
@@ -1186,6 +1205,7 @@ class FallDetector:
                 self._foreshortened_since.pop(tid, None)
         else:
             self._furniture_streak.pop(tid, None)
+            self._furniture_since.pop(tid, None)
 
         # ── Event Confidence (Fall Certainty) ──
         event_conf = 0.0
