@@ -11,7 +11,7 @@ Everything committed to this repository is written in **English**:
 - `README.md`, `CHANGES.md`, reports, and label files under `eval/`
 - Branch names, commit messages, pull request titles and descriptions, and code review comments
 
-Runtime data may still be Thai (for example camera or location names stored in MongoDB, rendered on snapshots by `utils.py`). If a test or fixture needs a Thai string, write it as an escape sequence (`"ทาง"`) so the source stays ASCII.
+Runtime data may still be Thai (for example camera or location names stored in MongoDB, rendered on snapshots by `utils.py`). If a test or fixture needs a Thai string, write it as an escape sequence (`"\u0e17\u0e32\u0e07"`) so the source stays ASCII.
 
 The rule is enforced in CI by `scripts/check_english_only.py`. Run it locally before pushing:
 ```bash

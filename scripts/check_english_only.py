@@ -19,7 +19,7 @@ import re
 import subprocess
 import sys
 
-THAI = re.compile(r"[฀-๿]")
+THAI = re.compile(r"[\u0e00-\u0e7f]")
 
 
 def _git(*args: str) -> str:
