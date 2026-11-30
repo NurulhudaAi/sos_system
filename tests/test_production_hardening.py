@@ -3,6 +3,7 @@ Unit tests for the production-hardening changes (no models / DB / network needed
 
 Run:  python3 -m unittest discover -s tests -v
 """
+import json
 import os
 import sys
 import tempfile
@@ -207,7 +208,7 @@ class DispatcherTests(unittest.TestCase):
             self.assertLess(time.time() - t0, 0.5)   # returned immediately
             release.set()
             self.assertTrue(fut.result(timeout=5))
-            payload = post.call_args.kwargs["json"]
+            payload = json.loads(post.call_args.kwargs["data"])
             self.assertEqual(payload["image_url"], "http://host/snapshot/fall_1.jpg")
         db.insert_help_request.assert_called_once()
         self.assertEqual(db.insert_help_request.call_args.kwargs["status"], "SENT")
