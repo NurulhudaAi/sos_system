@@ -74,7 +74,7 @@ except Exception:
     pass
 from security import (check_api_key, cors_origins, is_allowed_frame_source,
                       safe_child_path, mask_url, expected_api_key, is_production,
-                      verify_snapshot_access)
+                      snapshot_protection_enabled, verify_snapshot_access)
 
 MAX_UPLOAD_BYTES = int(os.getenv("MAX_UPLOAD_BYTES", str(10 * 1024 * 1024)))
 
@@ -135,6 +135,8 @@ if not expected_api_key():
         "[SECURITY] AI_SERVICE_KEY not set — model server API is UNAUTHENTICATED")
     if is_production():
         print("[SECURITY] [WARN] APP_ENV=production but AI_SERVICE_KEY is not set — API is open!")
+if is_production() and not snapshot_protection_enabled():
+    print("[SECURITY] [WARN] PROTECT_SNAPSHOTS=false in production — emergency snapshots are publicly downloadable!")
 ROOT = Path(__file__).resolve().parent
 SNAPSHOT_ROOT = ROOT / "logs" / "snapshots"
 cfg = yaml.safe_load((ROOT/"config/thresholds.yaml").read_text())
@@ -605,11 +607,12 @@ def detect_all(image: UploadFile = File(...)):
 async def get_snapshot(
     filename: str,
     sig: Optional[str] = Query(None),
+    exp: Optional[int] = Query(None),
     x_api_key: Optional[str] = Header(None),
 ):
     """Serve snapshot files from logs/snapshots directory."""
     filename = filename.strip('{}')
-    if not verify_snapshot_access(filename, sig=sig, api_key=x_api_key):
+    if not verify_snapshot_access(filename, sig=sig, api_key=x_api_key, exp=exp):
         raise HTTPException(status_code=401, detail="Unauthorized snapshot access")
     snapshot_path = safe_child_path(SNAPSHOT_ROOT, filename)  # [PROD] resolve() + containment
     if snapshot_path is None:
@@ -622,13 +625,14 @@ async def get_snapshot(
 async def get_hand_snapshot(
     filename: str,
     sig: Optional[str] = Query(None),
+    exp: Optional[int] = Query(None),
     x_api_key: Optional[str] = Header(None),
 ):
     """Serve hand SOS detection snapshot files."""
     filename = filename.strip('{}')
     if not filename.startswith('hand_sos_'):
         raise HTTPException(status_code=400, detail="Invalid hand SOS snapshot filename")
-    if not verify_snapshot_access(filename, sig=sig, api_key=x_api_key):
+    if not verify_snapshot_access(filename, sig=sig, api_key=x_api_key, exp=exp):
         raise HTTPException(status_code=401, detail="Unauthorized snapshot access")
     snapshot_path = safe_child_path(SNAPSHOT_ROOT, filename)  # [PROD] resolve() + containment
     if snapshot_path is None:

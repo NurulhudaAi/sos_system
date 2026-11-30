@@ -11,6 +11,7 @@ import ipaddress
 import os
 import re
 import socket
+import time
 from pathlib import Path
 from typing import List, Optional
 from urllib.parse import urlparse, urlencode, parse_qsl, urlunparse
@@ -176,12 +177,44 @@ def is_allowed_frame_source(
     return True
 
 
-def sign_snapshot_filename(filename: str, secret: Optional[str] = None) -> str:
-    """Generate deterministic HMAC-SHA256 hex tag (32 chars) for a snapshot filename."""
-    key = expected_api_key() if secret is None else secret
+def snapshot_protection_enabled() -> bool:
+    """Whether /snapshot/{filename} requires a signature or API key.
+
+    PROTECT_SNAPSHOTS=true/false wins when set. When it is unset, protection is
+    ON in production: snapshots are images of people in emergencies, and the
+    old default (off) let anyone who could reach the model server fetch them.
+    """
+    raw = os.getenv("PROTECT_SNAPSHOTS", "").strip().lower()
+    if raw in ("1", "true", "yes"):
+        return True
+    if raw in ("0", "false", "no"):
+        return False
+    return is_production()
+
+
+def snapshot_url_ttl_seconds() -> int:
+    """Lifetime of newly signed snapshot URLs (0 = no expiry, the default)."""
+    try:
+        return max(0, int(os.getenv("SNAPSHOT_URL_TTL_SECONDS", "0") or 0))
+    except ValueError:
+        return 0
+
+
+def _snapshot_signing_key() -> str:
+    """Dedicated SNAPSHOT_SIGNING_KEY if set, else AI_SERVICE_KEY (backward compatible)."""
+    key = os.getenv("SNAPSHOT_SIGNING_KEY", "").strip()
+    if key and key not in PLACEHOLDER_SECRETS:
+        return key
+    return expected_api_key()
+
+
+def sign_snapshot_filename(filename: str, secret: Optional[str] = None, exp: Optional[int] = None) -> str:
+    """HMAC-SHA256 hex tag (32 chars) for a snapshot filename, optionally bound to an expiry time."""
+    key = _snapshot_signing_key() if secret is None else secret
     if not key or not filename:
         return ""
-    return hmac.new(key.encode("utf-8"), filename.encode("utf-8"), hashlib.sha256).hexdigest()[:32]
+    msg = filename if exp is None else f"{filename}|{int(exp)}"
+    return hmac.new(key.encode("utf-8"), msg.encode("utf-8"), hashlib.sha256).hexdigest()[:32]
 
 
 def verify_snapshot_access(
@@ -189,35 +222,53 @@ def verify_snapshot_access(
     sig: Optional[str] = None,
     api_key: Optional[str] = None,
     protect: Optional[bool] = None,
+    exp: Optional[int] = None,
 ) -> bool:
     """Verify access to `/snapshot/{filename}`.
 
-    When `PROTECT_SNAPSHOTS=true` (and `AI_SERVICE_KEY` is configured), requires either
-    a valid `?sig=<hmac>` query token or a valid `X-API-Key` header.
+    When protection is on (see `snapshot_protection_enabled`), requires either a
+    valid `X-API-Key` header or a valid `?sig=` token. A token carrying `exp`
+    is rejected after that Unix time. While SNAPSHOT_URL_TTL_SECONDS > 0,
+    tokens without `exp` are rejected too, so URLs cannot live forever.
     """
     if protect is None:
-        protect = os.getenv("PROTECT_SNAPSHOTS", "false").strip().lower() in ("1", "true", "yes")
+        protect = snapshot_protection_enabled()
     if not protect:
         return True
-    key = expected_api_key()
+    api = expected_api_key()
+    if api and api_key and hmac.compare_digest(str(api_key).encode(), api.encode()):
+        return True
+    key = _snapshot_signing_key()
     if not key:
         return not is_production()
-    if api_key and hmac.compare_digest(str(api_key).encode(), key.encode()):
-        return True
-    expected_sig = sign_snapshot_filename(filename, secret=key)
-    if sig and expected_sig and hmac.compare_digest(str(sig).encode(), expected_sig.encode()):
-        return True
-    return False
+    if not sig:
+        return False
+    if exp is None:
+        if snapshot_url_ttl_seconds() > 0:
+            return False
+    else:
+        try:
+            exp = int(exp)
+        except (TypeError, ValueError):
+            return False
+        if exp < int(time.time()):
+            return False
+    expected_sig = sign_snapshot_filename(filename, secret=key, exp=exp)
+    return bool(expected_sig) and hmac.compare_digest(str(sig).encode(), expected_sig.encode())
 
 
 def append_snapshot_sig(url: str, filename: str, secret: Optional[str] = None) -> str:
-    """Append `?sig=<hmac>` to a snapshot URL when AI_SERVICE_KEY is set."""
-    sig = sign_snapshot_filename(filename, secret=secret)
+    """Append `?sig=<hmac>` (and `&exp=` when SNAPSHOT_URL_TTL_SECONDS > 0) to a snapshot URL."""
+    ttl = snapshot_url_ttl_seconds()
+    exp = int(time.time()) + ttl if ttl > 0 else None
+    sig = sign_snapshot_filename(filename, secret=secret, exp=exp)
     if not sig or not url:
         return url
     parsed = urlparse(url)
     q = dict(parse_qsl(parsed.query, keep_blank_values=True))
     q["sig"] = sig
+    if exp is not None:
+        q["exp"] = str(exp)
     return urlunparse(parsed._replace(query=urlencode(q)))
 
 
