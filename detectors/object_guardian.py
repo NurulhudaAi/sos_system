@@ -1,22 +1,22 @@
 #!/usr/bin/env python3
 """
 detectors/object_guardian.py
-ตรวจจับของลืมทิ้ง (object left-behind) และของถูกขโมย (object theft)
+Detects left-behind objects (object_left) and stolen objects (object_theft).
 
 [REFACTOR Steps 1 & 2]:
-1. แก้ไขนิยามเหตุการณ์:
-   - object_left: วัตถุยังอยู่ + เจ้าของไม่อยู่เกิน left_behind_seconds (นับจาก owner_left_at)
-   - object_theft: วัตถุหายจากจุดเดิม + มีบุคคลอื่น (ไม่ใช่เจ้าของ) อยู่ใกล้จุดเกิดเหตุตอนของหาย
-   - clean removal: วัตถุหายจากจุดเดิม โดยที่เจ้าของอยู่ใกล้ = เจ้าของเก็บของตัวเอง (ไม่ alert)
-   - background: ของที่ไม่มีเจ้าของยืนยัน = ของในฉาก (ไม่ alert)
+1. Event definitions:
+   - object_left: object still present + owner absent for longer than left_behind_seconds (counted from owner_left_at)
+   - object_theft: object gone from its spot + another person (not the owner) was near it when it disappeared
+   - clean removal: object gone while the owner was nearby = owner took their own item (no alert)
+   - background: objects with no confirmed owner = part of the scene (no alert)
 2. Owner Binding & Timer:
-   - ผูกเจ้าของ (owner_tid) เมื่อคนอยู่ใกล้ต่อเนื่อง >= ownership_confirm_seconds
-   - จับเวลา unattended จาก owner_left_at (เวลาที่เจ้าของออกห่าง) ไม่ใช่ first_seen
-   - เจ้าของกลับมาใกล้ -> รีเซ็ต owner_left_at ทันที
-3. Proximity Measurement (แทนที่ IoU เดิม):
-   - สัญญาณข้อมือ (Wrist keypoints 9, 10): สัมผัส/หยิบจับใกล้ชิด
-   - จุดศูนย์กลางวัตถุอยู่ภายใน Bbox ของคน (Center containment)
-   - Normalized Edge-to-Edge Distance เทียบกับความสูงคน <= proximity_norm
+   - Bind an owner (owner_tid) once a person stays near continuously for >= ownership_confirm_seconds
+   - Unattended time is measured from owner_left_at (when the owner walked away), not first_seen
+   - Owner returns nearby -> owner_left_at is reset immediately
+3. Proximity measurement (replaces the old IoU check):
+   - Wrist signal (keypoints 9, 10): touching / handling at close range
+   - Object center inside the person's bbox (center containment)
+   - Normalized edge-to-edge distance relative to person height <= proximity_norm
 """
 import cv2
 import os
@@ -88,11 +88,11 @@ class ObjectGuardian:
 
     def _is_person_near(self, obj_bbox: list, person: dict, proximity_norm: float = None) -> Tuple[bool, str, float]:
         """
-        ตรวจสอบว่า person อยู่ใกล้ obj_bbox หรือไม่ ด้วย 3 สัญญาณ:
-        1. Wrist Keypoint (สัมผัส/หยิบจับ)
-        2. Center Containment (วัตถุอยู่ภายในตัวคน)
-        3. Normalized Edge Distance (ระยะห่างขอบต่อขอบ เทียบความสูงคน)
-        คืนค่า: (is_near, reason, distance_score)
+        Check whether a person is near obj_bbox using three signals:
+        1. Wrist keypoint (touching / handling)
+        2. Center containment (object inside the person's box)
+        3. Normalized edge distance (edge-to-edge gap relative to person height)
+        Returns: (is_near, reason, distance_score)
         """
         p_norm = proximity_norm if proximity_norm is not None else self.proximity_norm
         p_bbox = person.get("bbox")
@@ -101,7 +101,7 @@ class ObjectGuardian:
 
         p_h = max(10.0, float(p_bbox[3] - p_bbox[1]))
 
-        # สัญญาณที่ 1: Wrist keypoints (Joint 9: left wrist, Joint 10: right wrist)
+        # Signal 1: wrist keypoints (joint 9: left wrist, joint 10: right wrist)
         kpts = person.get("keypoints")
         if kpts and len(kpts) > 10:
             pad_x = max(20.0, 0.25 * (obj_bbox[2] - obj_bbox[0]))
@@ -115,13 +115,13 @@ class ObjectGuardian:
                             obj_bbox[1] - pad_y <= wy <= obj_bbox[3] + pad_y):
                             return True, "wrist", 0.0
 
-        # สัญญาณที่ 2: Center containment (จุดศูนย์กลางของวัตถุอยู่ข้างในกรอบตัวคน)
+        # Signal 2: center containment (object center lies inside the person box)
         ox = (obj_bbox[0] + obj_bbox[2]) / 2.0
         oy = (obj_bbox[1] + obj_bbox[3]) / 2.0
         if (p_bbox[0] <= ox <= p_bbox[2] and p_bbox[1] <= oy <= p_bbox[3]):
             return True, "containment", 0.0
 
-        # สัญญาณที่ 3: Edge-to-edge distance เทียบกับความสูงของคน
+        # Signal 3: edge-to-edge distance relative to person height
         dx = max(0.0, max(p_bbox[0] - obj_bbox[2], obj_bbox[0] - p_bbox[2]))
         dy = max(0.0, max(p_bbox[1] - obj_bbox[3], obj_bbox[1] - p_bbox[3]))
         edge_dist = (dx * dx + dy * dy) ** 0.5
@@ -134,8 +134,8 @@ class ObjectGuardian:
 
     def _find_nearby_people(self, obj_bbox: list, people: list, proximity_norm: float = None) -> List[Tuple[dict, str, float]]:
         """
-        ค้นหาคนทั้งหมดที่อยู่ใกล้ obj_bbox จัดเรียงตามความใกล้ชิด
-        คืนค่า list of (person_dict, reason, distance_score)
+        Find every person near obj_bbox, sorted by proximity.
+        Returns a list of (person_dict, reason, distance_score).
         """
         nearby = []
         for p in people:
@@ -146,7 +146,7 @@ class ObjectGuardian:
         return nearby
 
     def _match_track(self, class_name: str, bbox) -> Optional[int]:
-        """จับคู่ track เดิมด้วย IoU ข้ามเฟรม"""
+        """Match existing tracks across frames by IoU."""
         best_id = None
         best_iou = 0.0
         for tid, t in self._tracked.items():
@@ -203,16 +203,16 @@ class ObjectGuardian:
         t_sec: float = None,
     ) -> List[dict]:
         """
-        อัปเดตสถานะทุกเฟรม:
-        people: list of dict จาก SimpleTracker (ต้องมี 'track_id', 'bbox', และ 'keypoints' สำหรับมือ)
-        objects: list of dict จาก model_server ('bbox', 'class_name', 'confidence')
+        Update state every frame:
+        people: list of dicts from SimpleTracker (must contain 'track_id', 'bbox', and 'keypoints' for wrists)
+        objects: list of dicts from model_server ('bbox', 'class_name', 'confidence')
         """
         alerts = []
         now = t_sec if t_sec is not None else time.time()
         self._last_now = now
         seen_track_ids = set()
 
-        # ── 1. ประมวลผลวัตถุที่ตรวจจับพบในเฟรม ──
+        # ── 1. Process objects detected in this frame ──
         for obj in objects:
             conf = obj.get("confidence", obj.get("conf", 0.0))
             if conf < self.min_confidence:
@@ -259,7 +259,7 @@ class ObjectGuardian:
             seen_track_ids.add(tid)
             t = self._tracked[tid]
 
-            # บันทึกคนใกล้ชิดในเฟรมปัจจุบันไว้ตรวจสอบย้อนหลังเมื่อของหาย
+            # Remember who is near in this frame so we can look back if the object disappears
             current_near_summary = [
                 {"track_id": p[0].get("track_id"), "reason": p[1], "dist": p[2]}
                 for p in nearby_people if p[0].get("track_id") is not None
@@ -268,13 +268,13 @@ class ObjectGuardian:
 
             # ── [Owner Binding & Left Detection Logic] ──
             if t["owner_tid"] is None:
-                # วัตถุยังไม่มีเจ้าของ: หาผู้มีแนวโน้มเป็นเจ้าของ (Candidate)
+                # Object has no owner yet: look for a likely owner (candidate)
                 if nearby_people:
                     best_person, best_reason, _ = nearby_people[0]
                     cand_tid = best_person.get("track_id")
                     if cand_tid is not None:
                         if t["candidate_owner_tid"] == cand_tid:
-                            # คนเดิมอยู่ใกล้ต่อเนื่อง
+                            # Same person is still nearby
                             cand_duration = now - t["candidate_first_near"]
                             if cand_duration >= self.ownership_confirm_seconds:
                                 t["owner_tid"] = cand_tid
@@ -292,24 +292,24 @@ class ObjectGuardian:
                     t["candidate_first_near"] = None
 
             else:
-                # วัตถุมีเจ้าของแล้ว: ตรวจสอบสถานะการอยู่ใกล้ของเจ้าของ
+                # Object already has an owner: check whether the owner is still nearby
                 owner_is_near = any(
                     p[0].get("track_id") == t["owner_tid"] for p in nearby_people
                 )
 
                 if owner_is_near:
-                    # เจ้าของยังอยู่ใกล้ หรือกลับมาใกล้ -> รีเซ็ตเวลา owner_left_at
+                    # Owner is still nearby, or came back -> reset owner_left_at
                     t["owner_left_at"] = None
                     t["state"] = "OWNED"
                 else:
-                    # เจ้าของไม่อยู่ใกล้
+                    # Owner is not nearby
                     if t["owner_left_at"] is None:
                         t["owner_left_at"] = now
                     t["state"] = "UNATTENDED"
 
                     unattended_elapsed = now - t["owner_left_at"]
 
-                    # ── เหตุการณ์: ของลืมทิ้ง (object_left) ──
+                    # ── Event: object left behind (object_left) ──
                     if (unattended_elapsed >= self.left_seconds
                             and not t["alert_sent"]):
                         img_path = self._save_snapshot(frame, f"left_{class_name}")
@@ -338,7 +338,7 @@ class ObjectGuardian:
                             f"(owner {t['owner_tid']} left for {unattended_elapsed:.1f}s) @ {location}"
                         )
 
-        # ── 2. ตรวจสอบวัตถุที่หายไปจากเฟรม (Lost / Theft Detection) ──
+        # ── 2. Check objects that disappeared from the frame (lost / theft detection) ──
         lost_ids = set(self._tracked.keys()) - seen_track_ids
         for tid in lost_ids:
             t = self._tracked[tid]
@@ -346,7 +346,7 @@ class ObjectGuardian:
 
             missing_s = now - t.get("last_seen", now)
 
-            # ถ้าวัตถุเคยมีเจ้าของและยังไม่เคยส่ง alert
+            # Object had an owner and no alert has been sent yet
             if t.get("owner_tid") is not None and not t["alert_sent"]:
                 # [QA] must be missing for N frames AND N seconds (FPS-independent)
                 occluded = False
@@ -364,26 +364,26 @@ class ObjectGuardian:
                 if (t["missed"] >= self.missing_confirm_frames
                         and missing_s >= self.missing_confirm_seconds
                         and not occluded):
-                    # ตรวจสอบคนใกล้ชิดในเฟรมปัจจุบันที่ตำแหน่งของวัตถุ
+                    # Check who is near the object's location in the current frame
                     nearby_curr = self._find_nearby_people(t["bbox"], people)
                     curr_tids = {p[0].get("track_id") for p in nearby_curr if p[0].get("track_id") is not None}
 
-                    # และตรวจสอบคนใกล้ชิดในเฟรมล่าสุดก่อนที่วัตถุจะหายไป
+                    # ...and who was near in the last frame before the object disappeared
                     recent_tids = {p["track_id"] for p in t.get("recent_nearby_people", []) if p.get("track_id") is not None}
 
                     combined_near_tids = curr_tids | recent_tids
 
                     owner_id = t["owner_tid"]
                     if owner_id in combined_near_tids:
-                        # เจ้าของเป็นผู้เก็บของไปเอง -> สะอาด ไม่ alert
+                        # The owner took the item -> clean removal, no alert
                         t["state"] = "RETRIEVED_BY_OWNER"
                         t["alert_sent"] = True
                         logger.info(f"[ObjectGuardian] Object #{tid} ({t['class_name']}) retrieved by owner {owner_id}")
                     else:
-                        # หาว่ามีบุคคลอื่น (ไม่ใช่เจ้าของ) อยู่ใกล้จุดเกิดเหตุหรือไม่
+                        # Is another person (not the owner) near the scene?
                         other_tids = [pid for pid in combined_near_tids if pid != owner_id]
                         if other_tids:
-                            # ── เหตุการณ์: ของถูกขโมย (object_theft) ──
+                            # ── Event: object stolen (object_theft) ──
                             suspect_id = other_tids[0]
                             img_path = self._save_snapshot(frame, f"theft_{t['class_name']}")
                             elapsed_unattended = (now - t["owner_left_at"]) if t.get("owner_left_at") else 0.0
@@ -414,7 +414,7 @@ class ObjectGuardian:
                                 f"stolen by suspect {suspect_id} (owner: {owner_id}) @ {location}"
                             )
 
-            # ลบ Track ที่หายไปนานเกินกำหนดออกจากหน่วยความจำ
+            # Drop tracks that have been missing longer than the limit
             if t["missed"] > self.track_max_missed and missing_s > self.track_max_missed_seconds:
                 del self._tracked[tid]
 
@@ -429,13 +429,13 @@ class ObjectGuardian:
             owner = t.get("owner_tid")
 
             if t["alert_sent"]:
-                color = (0, 0, 255)        # แดง: Alert แล้ว
+                color = (0, 0, 255)        # red: alert sent
             elif state == "UNATTENDED":
-                color = (0, 165, 255)      # ส้ม: ไม่มีคนเฝ้า
+                color = (0, 165, 255)      # orange: unattended
             elif state == "OWNED":
-                color = (0, 255, 0)        # เขียว: มีเจ้าของอยู่ใกล้
+                color = (0, 255, 0)        # green: owner nearby
             else:
-                color = (200, 200, 200)    # เทา: ของใหม่/ยังไม่มีเจ้าของ
+                color = (200, 200, 200)    # grey: new / no owner yet
 
             owner_str = f"owner:{owner}" if owner is not None else "no-owner"
             label = f"{t['class_name']} #{tid} [{owner_str}] {state}"

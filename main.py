@@ -2,15 +2,15 @@
 """
 main_production.py — SOS + Object Guardian — Production v2 (Patched)
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-Fixes applied (Audit รอบ 3):
-  [B1] ลบ alert_logger.log_sos_event() ออกจาก main — ป้องกัน double-write
-  [B2] HandSOSDetector ใช้ per-track hand_states[tid] แทน global _state
-  [B3] sources.yaml id ซ้ำกัน 3 ตัว — แก้เป็น unique id
-  [W3] import uuid ย้ายขึ้น top-level
-  [W5] Object Guardian alerts ส่ง insert_object_event() ใน pipeline
-  [W6] ลบ _get_db import ที่ไม่ได้ใช้
+Fixes applied (audit round 3):
+  [B1] Removed alert_logger.log_sos_event() from main — prevents double writes
+  [B2] HandSOSDetector uses per-track hand_states[tid] instead of a global _state
+  [B3] sources.yaml had 3 duplicate ids — changed to unique ids
+  [W3] import uuid moved to top level
+  [W5] Object Guardian alerts call insert_object_event() in the pipeline
+  [W6] Removed unused _get_db import
 
-Fixes applied (Audit รอบ 4 — "fall not detected sometimes on RTSP"):
+Fixes applied (audit round 4 — "fall not detected sometimes on RTSP"):
   [F1] SimpleTracker: IOU-only matching (thresh=0.3) lost the track ID
        mid-fall because bbox shape changes fast (tall→wide) between
        consecutive frames, dropping IOU below threshold right when a
@@ -84,7 +84,7 @@ from utils                       import (preprocess, Visualizer, add_sos_badge,
 from vlc_stream                  import VLCStreamManager
 from stream_reader               import LatestFrameReader
 import database as db_module
-from database                    import insert_incident, insert_object_event  # [W6] ลบ _get_db ที่ไม่ใช้
+from database                    import insert_incident, insert_object_event  # [W6] removed unused _get_db
 
 cfg         = yaml.safe_load((ROOT / "config/thresholds.yaml").read_text())
 GEN         = cfg.get("general", {})
@@ -293,7 +293,7 @@ def main(src:str, port:int=8081, location:str="", cam_id:str="", use_vlc:bool=Fa
 
     webhook_url = os.getenv("HELP_WEBHOOK_URL")
     if not webhook_url:
-        print("[WARN] HELP_WEBHOOK_URL ไม่ได้ตั้งค่า — help request จะไม่ทำงาน")
+        print("[WARN] HELP_WEBHOOK_URL is not set — help requests are disabled")
 
     # [FIX] db= was missing → help_requests collection stayed empty forever
     help_disp = HelpRequestDispatcher(webhook_url=webhook_url or "", db=db_module)
@@ -307,7 +307,7 @@ def main(src:str, port:int=8081, location:str="", cam_id:str="", use_vlc:bool=Fa
         snapshot_dir=snapshot_dir,
         help_dispatcher=help_disp)
 
-    # [B2] per-track state — ไม่ใช้ hand_d._state global อีกต่อไป
+    # [B2] per-track state — hand_d._state global is no longer used
     hand_states: dict[int, int] = {}
     hand_side_states: dict[int, dict[str, int]] = {}
     hand_side_miss: dict[int, dict[str, int]] = {}
@@ -323,7 +323,7 @@ def main(src:str, port:int=8081, location:str="", cam_id:str="", use_vlc:bool=Fa
     hand_min_track_age_seconds = max(0.0, float(hand_cfg.get("min_track_age_seconds", 0.8)))
     hand_cooldown_seconds = max(0.0, float(hand_cfg.get("cooldown_seconds", alert_cd)))
     hand_recent_sos = defaultdict(lambda: deque(maxlen=hand_temporal_window))
-    # [FIX-FP] นับ state=3 ต่อเนื่องต่อ track
+    # [FIX-FP] count consecutive state=3 frames per track
     hand_consec3: dict[int, int] = {}
     MIN_CONSEC3 = max(1, int(hand_cfg.get("min_consec_sos_frames", 1)))
     hand_state1_time: dict[int, float] = {}
@@ -520,7 +520,7 @@ def main(src:str, port:int=8081, location:str="", cam_id:str="", use_vlc:bool=Fa
                     if not zones.in_zone(ocx, ocy, detector_type="object_guardian"):
                         continue
                     matched_obj_zone = zones.zone_name_at(ocx, ocy, detector_type="object_guardian")
-                    # [W5] ส่ง insert_object_event ให้ตรงกับ signature จริงใน database.py
+                    # [W5] call insert_object_event with the real signature from database.py
                     try:
                         insert_object_event(
                             event_type         = oa.get("event_type", "object_event"),
@@ -540,14 +540,14 @@ def main(src:str, port:int=8081, location:str="", cam_id:str="", use_vlc:bool=Fa
                         print(f"[DB] object_event insert error: {e}")
                 obj_grd.draw(frame)
 
-            # [W2] cleanup tracks ที่หายไปจากเฟรม
-            # [FIX-tracking] เดิมเช็คจาก `active` (เฉพาะ track_id ที่เห็นในเฟรมปัจจุบันเฟรม
-            # เดียว) ทำให้ hand_states/fall state ถูกล้างทิ้งทันทีที่ detect พลาดแม้แค่ 1
-            # เฟรม (เช่น motion blur ตอนคนลุกขึ้นเดินเร็วๆ) — ทั้งที่ SimpleTracker เองยัง
-            # ไม่ทันลบ track (มี grace period เก็บ track ไว้จนกว่าจะ lost ติดกัน >5 เฟรม)
-            # ผลคือ progress ของ state machine (เช่น hand_sos state 2 ใกล้จะถึง 3) หายไป
-            # กลางคันบ่อยๆ โดยไม่จำเป็น → เปลี่ยนมาเช็คจาก tracker.tracks แทน เพื่อให้
-            # cleanup ยึด grace period เดียวกับที่ tracker ใช้จริง
+            # [W2] clean up tracks that disappeared from the frame
+            # [FIX-tracking] This used to check `active` (only track_ids seen in the current
+            # frame), so hand_states / fall state were wiped as soon as detection missed even 1
+            # frame (e.g. motion blur when someone stands up and walks quickly) — even though
+            # SimpleTracker had not dropped the track yet (it keeps tracks until >5 consecutive misses).
+            # As a result, state machine progress (e.g. hand_sos at state 2, about to reach 3) was
+            # frequently lost mid-gesture → now check tracker.tracks instead, so
+            # cleanup follows the same grace period the tracker actually uses
             # [FIX] Run track cleanup EVERY frame (even when 0 people are detected) so
             # disappeared fallen subjects transition to `lost_fall_alerts` -> `Unknown`
             # on schedule and per-track dicts never leak memory.

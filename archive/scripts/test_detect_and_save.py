@@ -27,7 +27,7 @@ from pipeline import AlertDispatcher
 def main():
     video_path = str(ROOT / "eval" / "debug_skeleton_out" / "debug_rtsp_hand1.mp4")
     camera_id = "CAM-D01"
-    location = "ทางเข้าหลัก"
+    location = "Main Entrance"
     detector_url = "http://127.0.0.1:8000"
 
     print("=" * 60)

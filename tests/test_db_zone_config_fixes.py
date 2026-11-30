@@ -48,7 +48,7 @@ class DbZoneConfigFixesTests(unittest.TestCase):
         raw_cam = {
             "_id": cam_oid,
             "code": "cam-s1",
-            "name": "ทางเข้า",
+            "name": "\u0e17\u0e32\u0e07\u0e40\u0e02\u0e49\u0e32",  # non-ASCII (Thai) camera name: real camera names are often Thai
             "active": True,
             "zones": [
                 {

@@ -2,36 +2,36 @@
 """
 eval/live_full_rtsp.py
 
-Live monitor แบบเต็ม จาก RTSP stream — รวมทั้ง 3 detector:
+Full live monitor for an RTSP stream — runs all 3 detectors:
     - FallDetector      → insert_incident(event_type="fall")
     - HandSOSDetector   → insert_incident(event_type="hand_sos")
     - ObjectGuardian    → insert_object_event(event_type="left_behind"|"theft")
 
-Flow (ตาม references/detection-flow.md):
+Flow (see references/detection-flow.md):
     cap.read() → frame
         → POST /detect_all → {"people": [...], "objects": [...]}
         → ObjectGuardian.update(...)                 → insert_object_event()
         → per person: FallDetector.process(...)      → insert_incident("fall")
         → per person: HandSOSDetector.process(...)   → insert_incident("hand_sos")
 
-⚠️ หมายเหตุ:
-    - HandSOSDetector.process_frame(frame_rgb) รันครั้งเดียวต่อเฟรม (ไม่ใช่ต่อคน)
-      ผลเก็บใน hand_d._results — สคริปต์นี้จับคู่มือกับคนด้วย in_bbox check (wrist
-      point อยู่ใน bbox คนไหน) แล้วรัน state machine 0→1→2→3 เองที่นี่ ตาม design จริง
-    - field ชื่อ keypoints ใน response /detect_all ยังไม่ยืนยัน 100% — ลองหลายชื่อ
-      ที่พบบ่อยไว้ให้แล้ว (ดู _KP_KEYS) ถ้าเจอ warning ให้เช็ค response จริงแล้วเพิ่ม
-    - AlertDispatcher import path ยังไม่ยืนยัน — ถ้าหาไม่เจอจะ fallback เป็น dispatcher
-      ง่าย ๆ ในไฟล์นี้เอง (severity/cooldown พื้นฐาน ไม่ตรงกับของจริง)
+Notes:
+    - HandSOSDetector.process_frame(frame_rgb) runs once per frame (not per person).
+      Results live in hand_d._results — this script matches hands to people with an in_bbox check (which
+      person's bbox contains the wrist point) and runs the 0→1→2→3 state machine here, as designed.
+    - The keypoints field name in the /detect_all response is not 100% confirmed — several common
+      names are tried (see _KP_KEYS). If you see a warning, check the real response and add the name.
+    - The AlertDispatcher import path is not confirmed — if it cannot be found, a simple fallback
+      dispatcher in this file is used (basic severity/cooldown, not identical to production).
 
-วิธีรัน (ตั้ง RTSP_URL ใน .env แล้วไม่ต้องใส่ --rtsp-url ก็ได้):
+Usage (set RTSP_URL in .env and --rtsp-url can be omitted):
     python3 eval/live_full_rtsp.py \
         --rtsp-url "$RTSP_URL" \
         --detector-url http://127.0.0.1:8000 \
-        --location "ห้องสมุด" \
+        --location "Library" \
         --source-id "cam-101" \
         --sample-fps 5
 
-กด Ctrl+C เพื่อหยุด
+Press Ctrl+C to stop.
 """
 import argparse
 import os
@@ -49,27 +49,27 @@ import yaml
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-# ── โหลด .env ก่อน import database.py เสมอ ──────────────────────────────────
-# database.py อ่าน MONGODB_URI = os.getenv("MONGODB_URI", "mongodb://localhost:27017")
-# ที่ module level ตอน import — ถ้า .env ยังไม่ถูกโหลดเข้า os.environ ก่อนบรรทัดนี้
-# มันจะ fallback ไป localhost:27017 เงียบ ๆ (นี่คือสาเหตุจริงของปัญหา connection refused)
+# ── Always load .env before importing database.py ────────────────────────────
+# database.py reads MONGODB_URI = os.getenv("MONGODB_URI", "mongodb://localhost:27017")
+# at module level on import — if .env has not been loaded into os.environ before that line,
+# it silently falls back to localhost:27017 (the real cause of 'connection refused' errors)
 _PROJECT_ROOT = Path(__file__).resolve().parent.parent
 try:
     from dotenv import load_dotenv
     _env_path = _PROJECT_ROOT / ".env"
     loaded = load_dotenv(_env_path)
     if not loaded or not os.environ.get("MONGODB_URI"):
-        print(f"⚠️  ไม่พบ MONGODB_URI หลังโหลด {_env_path} — เช็คว่าไฟล์ .env อยู่ที่ project root จริงไหม")
+        print(f"WARNING: MONGODB_URI not found after loading {_env_path} — check that .env is in the project root")
 except ImportError:
-    print("⚠️  ไม่มี python-dotenv ติดตั้ง — pip install python-dotenv")
+    print("WARNING: python-dotenv is not installed — pip install python-dotenv")
 
 from detectors.object_guardian import ObjectGuardian
 from detectors.fall_detector import FallDetector
 from detectors.hand_sos_detector import HandSOSDetector
-from database import insert_incident, health_check  # ต้อง import หลังโหลด .env เท่านั้น
-from security import mask_url  # ซ่อน user:password ใน RTSP URL ก่อน print/log
+from database import insert_incident, health_check  # must be imported only after .env is loaded
+from security import mask_url  # hide user:password in RTSP URLs before print/log
 
-# AlertDispatcher: ลองทุก module name ที่พบได้บ่อยในโปรเจกต์แบบนี้ ก่อน fallback
+# AlertDispatcher: try the common module names used in projects like this before falling back
 AlertDispatcher = None
 _DISPATCHER_CANDIDATES = ["dispatch", "alert_dispatcher", "dispatcher", "alerts"]
 for _mod_name in _DISPATCHER_CANDIDATES:
@@ -82,8 +82,8 @@ for _mod_name in _DISPATCHER_CANDIDATES:
 
 
 class _FallbackDispatcher:
-    """ใช้ถ้าหา AlertDispatcher ตัวจริงไม่เจอ — ทำแค่ cooldown + snapshot save พื้นฐาน
-    ไม่มี severity assessment แบบ project จริง (severity ต้องกำหนดเอง)"""
+    """Used when the real AlertDispatcher cannot be found — only basic cooldown + snapshot saving.
+    No project-grade severity assessment (severity must be set by the caller)."""
     def __init__(self, snapshot_dir="logs/snapshots", cooldown_seconds=60):
         self.snapshot_dir = Path(snapshot_dir)
         self.snapshot_dir.mkdir(parents=True, exist_ok=True)
@@ -109,7 +109,7 @@ class _FallbackDispatcher:
 
 
 class SimpleTracker:
-    """คัดลอกจาก main.py — IoU-based คนธรรมดา ให้ track_id คงที่ข้ามเฟรม"""
+    """Copied from main.py — simple IoU-based tracker that keeps track_id stable across frames."""
     def __init__(self):
         self.next_id = 0
         self.tracks = {}
@@ -167,8 +167,8 @@ def detect_all(detector_url, frame, timeout=5):
 
 
 def _match_hand_to_bbox(hand_landmarks_list, bbox, w, h):
-    """หา hand landmarks (list ของ 21 จุด, normalized 0-1) ที่ wrist (lm[0])
-    ตกอยู่ใน bbox ของคนนี้ — คืน landmark list แรกที่ match หรือ None ถ้าไม่มี"""
+    """Find the hand landmarks (list of 21 points, normalized 0-1) whose wrist (lm[0])
+    falls inside this person's bbox — returns the first matching landmark list, or None."""
     x1, y1, x2, y2 = bbox
     for lm in hand_landmarks_list:
         wrist = lm[0]
@@ -179,13 +179,13 @@ def _match_hand_to_bbox(hand_landmarks_list, bbox, w, h):
 
 
 def _update_hand_state(hand_d, cur_state, lm):
-    """State machine ตาม design จริงของ HandSOSDetector (0→1→2→3):
+    """State machine following HandSOSDetector's design (0→1→2→3):
       0 idle → palm_open() → 1
-      1 palm open → thumb_in() → 2 ; ไม่มีมือ → decay กลับ 0
-      2 thumb tucked → fingers_closed() → 3 (SOS) ; ไม่มีมือ → decay กลับ 0
-      3 SOS confirmed → caller reset กลับ 0 หลัง dispatch
-    HandSOSDetector ไม่มี state machine ในตัวเอง (ดู docstring ของคลาส) —
-    ต้องจัดการ per-track เองใน caller นี้แหละ ตรงกับที่ comment ในซอร์สบอกไว้
+      1 palm open → thumb_in() → 2 ; no hand → decay back to 0
+      2 thumb tucked → fingers_closed() → 3 (SOS) ; no hand → decay back to 0
+      3 SOS confirmed → caller resets to 0 after dispatch
+    HandSOSDetector has no internal state machine (see the class docstring) —
+    state must be managed per track by this caller, as the source comments describe.
     """
     if lm is None:
         return 0 if cur_state in (1, 2) else cur_state
@@ -199,8 +199,8 @@ def _update_hand_state(hand_d, cur_state, lm):
 
 
 def _prd_severity(level_name: str) -> str:
-    """แปลง severity ที่ AlertDispatcher คืนมา (LOW/HIGH/CRITICAL แบบเดิม) ให้เป็น
-    PRD schema string ที่ database.py คาดหวังจริง: 'High' | 'Medium' | 'Low'"""
+    """Convert the severity returned by AlertDispatcher (legacy LOW/HIGH/CRITICAL) into
+    the PRD schema string database.py expects: 'High' | 'Medium' | 'Low'"""
     mapping = {
         "CRITICAL": "High",
         "HIGH": "High",
@@ -228,7 +228,7 @@ def run_live(rtsp_url, detector_url, obj_cfg, fall_cfg, hand_cfg,
              location, source_id, sample_fps=5, reconnect_wait_sec=3.0):
 
     if not health_check():
-        print("⚠️  MongoDB health_check() ไม่ผ่าน — เช็ค .env / MONGODB_URI ก่อนรัน")
+        print("WARNING: MongoDB health_check() failed — check .env / MONGODB_URI before running")
 
     guardian = ObjectGuardian({**obj_cfg, "alert_dir": "eval/alerts_object_live"})
     fall_d = FallDetector(fall_cfg)
@@ -240,15 +240,15 @@ def run_live(rtsp_url, detector_url, obj_cfg, fall_cfg, hand_cfg,
         try:
             disp = AlertDispatcher()
         except Exception as e:
-            print(f"⚠️  AlertDispatcher() constructor error: {e} — ใช้ fallback dispatcher แทน")
+            print(f"WARNING: AlertDispatcher() constructor error: {e} — using the fallback dispatcher")
     if disp is None:
         disp = _FallbackDispatcher()
         if AlertDispatcher is None:
-            print("⚠️  หา AlertDispatcher ตัวจริงไม่เจอ (import path) — ใช้ fallback dispatcher "
-                  "(severity/cooldown แบบง่าย) แก้ import ด้านบนให้ตรงกับ main.py จริง")
+            print("WARNING: real AlertDispatcher not found (import path) — using the fallback dispatcher "
+                  "(simple severity/cooldown). Fix the import above to match main.py.")
 
-    fall_ev = {}     # track_id -> True เมื่อ dispatch ไปแล้ว
-    hand_ev = {}     # track_id -> True ระหว่างที่ gesture ยังถูกยืนยัน
+    fall_ev = {}     # track_id -> True once dispatched
+    hand_ev = {}     # track_id -> True while the gesture is still confirmed
     hand_state = {}  # track_id -> state (0-3)
     hand_miss = {}   # [RTSP FIX] track_id -> miss count for grace period
     hand_first_seen = {}
@@ -266,16 +266,16 @@ def run_live(rtsp_url, detector_url, obj_cfg, fall_cfg, hand_cfg,
 
     def _handle_sigint(sig, frame):
         stop["flag"] = True
-        print("\n⏹  ได้รับสัญญาณหยุด กำลังปิดการเชื่อมต่อ...")
+        print("\nStop signal received, closing connection...")
 
     signal.signal(signal.SIGINT, _handle_sigint)
 
-    print(f"▶ เชื่อมต่อ RTSP: {mask_url(rtsp_url)}")
+    print(f"Connecting to RTSP: {mask_url(rtsp_url)}")
     print(f"  detector: {detector_url}  |  location: {location}  |  source_id: {source_id}")
     print(f"  sample_fps: {sample_fps}")
-    print(f"  ตรวจจับ: fall + hand_sos + object_left/theft")
-    print(f"  [RTSP FIX] ใช้ per-person crop + check_sos_step()")
-    print("  กด Ctrl+C เพื่อหยุด\n")
+    print(f"  Detecting: fall + hand_sos + object_left/theft")
+    print(f"  [RTSP FIX] using per-person crop + check_sos_step()")
+    print("  Press Ctrl+C to stop\n")
 
     cap = open_rtsp(rtsp_url)
     last_snapshot_t = 0.0
@@ -285,7 +285,7 @@ def run_live(rtsp_url, detector_url, obj_cfg, fall_cfg, hand_cfg,
 
     while not stop["flag"]:
         if not cap.isOpened():
-            print(f"⚠️  RTSP ไม่เปิด / หลุด — ลองใหม่ใน {reconnect_wait_sec}s ...")
+            print(f"WARNING: RTSP not open / dropped — retrying in {reconnect_wait_sec}s ...")
             cap.release()
             time.sleep(reconnect_wait_sec)
             cap = open_rtsp(rtsp_url)
@@ -293,7 +293,7 @@ def run_live(rtsp_url, detector_url, obj_cfg, fall_cfg, hand_cfg,
 
         ret, frame = cap.read()
         if not ret or frame is None:
-            print(f"⚠️  อ่านเฟรมไม่ได้ (stream หลุด?) — ลองใหม่ใน {reconnect_wait_sec}s ...")
+            print(f"WARNING: cannot read frame (stream dropped?) — retrying in {reconnect_wait_sec}s ...")
             cap.release()
             time.sleep(reconnect_wait_sec)
             cap = open_rtsp(rtsp_url)
@@ -336,8 +336,8 @@ def run_live(rtsp_url, detector_url, obj_cfg, fall_cfg, hand_cfg,
             det["keypoints"] = kp
         if people_raw and all(d.get("keypoints") is None for d in assigned):
             if not getattr(run_live, "_kp_warned", False):
-                print("⚠️  /detect_all response ไม่มี field keypoints ที่รู้จัก "
-                      f"(ลองแล้ว: {_KP_KEYS}) — FallDetector จะทำงานไม่ได้ผล")
+                print("WARNING: /detect_all response has no known keypoints field "
+                      f"(tried: {_KP_KEYS}) — FallDetector will not work")
                 run_live._kp_warned = True
 
         gp = [{"bbox": d["bbox"], "track_id": d["track_id"], "keypoints": d.get("keypoints", [])} for d in assigned]
@@ -364,7 +364,7 @@ def run_live(rtsp_url, detector_url, obj_cfg, fall_cfg, hand_cfg,
                   f"class={alert.get('class_name')} conf={alert.get('confidence', 0):.2f} "
                   f"owner={alert.get('owner_track_id')} suspect={alert.get('suspect_track_id')}")
 
-        # ── Fall + Hand SOS ต่อคน ──
+        # ── Fall + Hand SOS per person ──
         for det in assigned:
             tid = det["track_id"]
             bbox = det["bbox"]
@@ -475,19 +475,19 @@ def run_live(rtsp_url, detector_url, obj_cfg, fall_cfg, hand_cfg,
                 hand_ev[tid] = False
 
         if frames_seen % (sample_fps * 30) == 0:
-            print(f"  ... ยังทำงานอยู่ | frames={frames_seen} | "
+            print(f"  ... still running | frames={frames_seen} | "
                   f"fall={events_seen['fall']} hand_sos={events_seen['hand_sos']} "
                   f"object={events_seen['object']} | uptime={now - t_start:.0f}s")
 
     cap.release()
-    print(f"\n✅ หยุดแล้ว — fall={events_seen['fall']} hand_sos={events_seen['hand_sos']} "
+    print(f"\nStopped — fall={events_seen['fall']} hand_sos={events_seen['hand_sos']} "
           f"object={events_seen['object']}")
 
 
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--rtsp-url", default=os.getenv("RTSP_URL"),
-                    help="RTSP URL ของกล้อง (default: env RTSP_URL จาก .env)")
+                    help="Camera RTSP URL (default: RTSP_URL from .env)")
     ap.add_argument("--detector-url", default="http://127.0.0.1:8000")
     ap.add_argument("--location", default="")
     ap.add_argument("--source-id", default="cam-101")
@@ -495,7 +495,7 @@ def main():
     ap.add_argument("--reconnect-wait-sec", type=float, default=3.0)
     args = ap.parse_args()
     if not args.rtsp_url:
-        ap.error("ต้องระบุ --rtsp-url หรือตั้ง RTSP_URL ใน .env")
+        ap.error("--rtsp-url is required, or set RTSP_URL in .env")
 
     try:
         thresholds = yaml.safe_load(Path("config/thresholds.yaml").read_text())

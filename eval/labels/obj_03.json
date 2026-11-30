@@ -6,7 +6,7 @@
       "event_type": "object_left",
       "start_sec": 60.0,
       "end_sec": 110.0,
-      "notes": "มีของวางอยู่บนพื้นใกล้บันได เจ้าของเดินขึ้นบันได ของถูกทิ้งไว้ ควร trigger object_left"
+      "notes": "An item is on the floor near the stairs; the owner walks up the stairs and leaves it behind. Should trigger object_left"
     }
   ]
 }
