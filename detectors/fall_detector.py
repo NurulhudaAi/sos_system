@@ -115,6 +115,7 @@ class FallDetector:
         self._seat_anchor           = {}   # tid -> (cx, cy, box_w, box_h) confirmed furniture seat anchor
         self._foreshortened_since   = {}   # tid -> float timestamp for foreshortened floor fall hysteresis
         self._recovery_streak       = {}   # tid -> int consecutive upright/sitting recovery frames
+        self._furniture_streak      = {}   # tid -> int consecutive on_furniture frames
 
         # NEW: last confidently-measured spine angle per track, so a
         # frame with missing/low-confidence keypoints doesn't silently
@@ -159,6 +160,7 @@ class FallDetector:
             self._seat_anchor,
             self._foreshortened_since,
             self._recovery_streak,
+            self._furniture_streak,
         ):
             d.pop(tid, None)
         logger.debug("cleanup_track: cleared state for tid=%s", tid)
@@ -208,7 +210,7 @@ class FallDetector:
     # Main processing entry point
     # ------------------------------------------------------------------
 
-    def _is_sitting(self, kps, bbox, was_upright: bool = False) -> bool:
+    def _is_sitting(self, kps, bbox, was_upright: bool = False, stand_h_px: float = 0.0) -> bool:
         """Return True if the person is sitting upright in a chair/sofa/desk/stairs/floor (not lying on the ground).
 
         Key characteristics of sitting:
@@ -250,7 +252,7 @@ class FallDetector:
             # In a fall on the floor, hips and knees are at the same level (knee_y - hip_y < 0.05 * box_h).
             # Guard: If ratio < 0.65 and legs are vertically extended (hip-to-ankle >= 34% of box_h and
             # hip-to-knee >= 16% of box_h), the person is standing/walking upright, NOT sitting.
-            if knee_ys and ank_ys:
+            if ratio < 1.35 and knee_ys and ank_ys:
                 avg_knee_y = sum(knee_ys) / len(knee_ys)
                 avg_ank_y = sum(ank_ys) / len(ank_ys)
                 if ratio < 0.65 and (avg_ank_y - avg_hip_y) >= 0.34 * box_h and (avg_knee_y - avg_hip_y) >= 0.16 * box_h:
@@ -265,7 +267,7 @@ class FallDetector:
                     return True
 
             # ── Check 0b: Seated behind desk / table (ankles occluded, knees visible) ──
-            if knee_ys and not ank_ys and ratio >= 0.65:
+            if 0.65 <= ratio < 1.35 and knee_ys and not ank_ys:
                 avg_knee_y = sum(knee_ys) / len(knee_ys)
                 if (
                     torso_dy >= 0.06 * box_h
@@ -275,7 +277,7 @@ class FallDetector:
                     return True
 
             # ── Check 0c: Seated behind desk / table (both knees & ankles occluded, pre-existing seated track) ──
-            if not knee_ys and not ank_ys and ratio >= 0.65 and not was_upright:
+            if 0.65 <= ratio < 1.35 and not knee_ys and not ank_ys and not was_upright:
                 if torso_dy >= 0.10 * box_h and torso_angle >= 42.0:
                     if head_pts:
                         avg_head_y = sum(p[1] for p in head_pts) / len(head_pts)
@@ -284,7 +286,24 @@ class FallDetector:
                     else:
                         return True
 
-            # ── Check 0d: Reclining on bench / sofa with feet on floor or active hands (e.g. using phone) ──
+            # ── Check 0d-1: Reclining on elevated bench / picnic seat with legs hanging down to floor ──
+            if (
+                1.00 <= ratio <= 1.65
+                and torso_dy >= 0.05 * box_h
+                and 8.0 <= torso_angle <= 38.0
+                and (stand_h_px <= 0.0 or box_h >= 0.58 * stand_h_px)
+            ):
+                if knee_ys and ank_ys:
+                    avg_knee_y = sum(knee_ys) / len(knee_ys)
+                    avg_ank_y = sum(ank_ys) / len(ank_ys)
+                    if (
+                        (avg_knee_y - avg_hip_y) >= 0.13 * box_h
+                        and (avg_ank_y - avg_knee_y) >= 0.13 * box_h
+                        and (avg_ank_y - avg_hip_y) >= 0.33 * box_h
+                    ):
+                        return True
+
+            # ── Check 0d-2: Reclining on bench / sofa with feet on floor or active hands (pre-existing track) ──
             if 0.75 <= ratio <= 1.65 and torso_dy >= 0.03 * box_h and torso_angle >= 12.0 and not was_upright:
                 if knee_ys and ank_ys:
                     avg_knee_y = sum(knee_ys) / len(knee_ys)
@@ -303,7 +322,7 @@ class FallDetector:
 
             # ── Check 1: Sitting on floor / carpet / low mat ──
             # Upper body spans vertically across bbox: head at top, shoulders middle, hips at base.
-            if head_pts and torso_dy > 0 and ratio >= 0.65 and not was_upright:
+            if head_pts and torso_dy > 0 and 0.65 <= ratio < 1.35 and not was_upright:
                 avg_head_y = sum(p[1] for p in head_pts) / len(head_pts)
                 if avg_head_y <= avg_sh_y + 0.05 * box_h and avg_sh_y <= avg_hip_y:
                     head_to_hip = avg_hip_y - avg_head_y
@@ -347,7 +366,7 @@ class FallDetector:
 
             # Forward waist-bend / shoe-tying crouch over vertical supporting legs:
             # Hips remain elevated above vertically stacked knees and ankles while torso folds forward/downward.
-            if knee_pts and ank_pts:
+            if ratio < 0.95 and knee_pts and ank_pts:
                 avg_knee_y = sum(p[1] for p in knee_pts) / len(knee_pts)
                 avg_knee_x = sum(p[0] for p in knee_pts) / len(knee_pts)
                 avg_ank_y = sum(p[1] for p in ank_pts) / len(ank_pts)
@@ -405,10 +424,11 @@ class FallDetector:
         if (box_w / box_h) >= 0.82:
             return False
         if stand_ref is not None:
-            ref_h_norm, ref_w, ref_y1, ref_y2, ref_ratio = stand_ref
+            ref_h_norm = stand_ref[0]
+            ref_y1 = stand_ref[3] if len(stand_ref) >= 6 else stand_ref[2]
             ref_h_px = max(30.0, ref_h_norm * h_pixels)
             head_drop_px = float(y1) - ref_y1
-            if box_h <= 0.84 * ref_h_px and head_drop_px >= 0.06 * ref_h_px:
+            if box_h <= 0.78 * ref_h_px and head_drop_px >= 0.10 * ref_h_px:
                 return False
 
         ls, rs = _kp(kps, L_SHOULDER), _kp(kps, R_SHOULDER)
@@ -489,10 +509,9 @@ class FallDetector:
             or (y2 >= float(h or 1) - edge_py)
         )
         bottom_truncated = (
-            (y2 >= float(h or 1) - edge_py)
+            (y2 >= float(h or 1) - edge_py and (y2 - y1) < 0.52 * float(h or 1))
             or (y1 >= 0.72 * float(h or 1))
         )
-        ratio = min(ratio_raw, 1.0) if at_edge else ratio_raw
 
         # ── Spine angle (shoulder-midpoint → hip-midpoint) ──
         ls, rs = _kp(kps, L_SHOULDER), _kp(kps, R_SHOULDER)
@@ -505,7 +524,8 @@ class FallDetector:
             hp = np.array([(lh[0] + rh[0]) / 2, (lh[1] + rh[1]) / 2])
             d  = sh - hp
             torso_dy = hp[1] - sh[1]  # positive when shoulders are clearly above hips
-            angle = abs(np.degrees(np.arctan2(abs(d[1]), abs(d[0]) + 1e-6)))
+            # Treat inverted / head-down torso (shoulders below hips, torso_dy < 0) as 0 deg horizontal/inverted
+            angle = float(np.degrees(np.arctan2(max(0.0, torso_dy), abs(d[0]) + 1e-6)))
             self._last_angle[tid] = angle
             self._last_angle_time[tid] = now
         else:
@@ -513,13 +533,24 @@ class FallDetector:
             last_a_ts = self._last_angle_time.get(tid)
             if last_a is not None and last_a_ts is not None and (
                 (now - last_a_ts) <= self.angle_memory_s
-                or (last_a < 45.0 and ratio >= 1.10)
+                or (last_a < 45.0 and ratio_raw >= 1.10)
                 or (tid in self._foreshortened_since)
                 or (tid in self._ground_time)
             ):
                 angle = last_a  # reuse recent confident reading (or persist while fallen/foreshortened)
             else:
                 angle = 90.0     # no recent info at all — neutral default
+
+        # Only clamp aspect ratio on small edge-cropped fragments, not full-body horizontal falls
+        is_edge_fragment = bool(
+            at_edge
+            and (
+                (y1 >= 0.72 * float(h or 1))
+                or ((y2 - y1) < 0.28 * float(h or 1) and (x2 - x1) < 0.28 * float(w or 1))
+            )
+            and not (has_pose and angle <= 35.0 and (x2 - x1) >= 0.22 * float(w or 1))
+        )
+        ratio = min(ratio_raw, 1.0) if is_edge_fragment else ratio_raw
 
         cx  = (x1 + x2) / 2.0
         cy  = (y1 + y2) / 2.0
@@ -538,7 +569,11 @@ class FallDetector:
 
         # ── Posture classification checks (3D & raw geometry) ──
         was_upright_prev = self._was_upright.get(tid, False)
-        is_sitting_geom = bool(self._is_sitting(kps, bbox, was_upright=was_upright_prev))
+        prev_stand_h = self._stand_height.get(tid)
+        prev_stand_h_px = (prev_stand_h * h_pixels) if prev_stand_h is not None else 0.0
+        is_sitting_geom = bool(
+            self._is_sitting(kps, bbox, was_upright=was_upright_prev, stand_h_px=prev_stand_h_px)
+        )
         is_crouching_geom = bool(self._is_crouching_or_bending(kps, bbox, was_upright=was_upright_prev))
         is_standing_legs_extended = bool(
             self._estimate_3d_posture(kps, bbox, stand_ref=self._stand_ref.get(tid), h_pixels=h_pixels)
@@ -546,28 +581,47 @@ class FallDetector:
 
         # ── Seated-Furniture Anchor Memory (suppresses bench napping / reclining) ──
         is_seated_resting = False
-        if is_sitting_geom and not was_upright_prev:
+        was_down_prev = bool(tid in self._ground_time or tid in self._since or tid in self._foreshortened_since)
+        if is_sitting_geom and not was_down_prev and bbox_h_norm < 0.55:
             self._seated_since.setdefault(tid, now)
-            if (now - self._seated_since[tid]) >= 1.5:
+            req_seat_s = 2.0 if was_upright_prev else 1.5
+            if (now - self._seated_since[tid]) >= req_seat_s:
                 self._seat_anchor.setdefault(tid, (cx, cy, box_w, box_h))
+        elif not is_sitting_geom and tid not in self._seat_anchor:
+            self._seated_since.pop(tid, None)
+
         if tid in self._seat_anchor:
             acx, acy, aw, ah = self._seat_anchor[tid]
-            if abs(cx - acx) <= 0.95 * max(box_w, aw) and cy <= acy + 0.25 * max(box_h, ah):
-                is_seated_resting = True
-                is_sitting_geom = True
-            elif abs(cx - acx) > 1.30 * max(box_w, aw) or abs(cy - acy) > 0.50 * max(box_h, ah):
+            stood_up_from_seat = bool(
+                box_h >= 1.25 * ah and ratio <= 0.56 and has_pose and angle >= 65.0
+            )
+            fell_off_seat = bool(
+                ratio >= 2.0
+                or cy > acy + 0.22 * max(box_h, ah)
+                or abs(cx - acx) > 1.25 * max(box_w, aw)
+            )
+            if stood_up_from_seat or fell_off_seat:
                 self._seat_anchor.pop(tid, None)
                 self._seated_since.pop(tid, None)
+            elif abs(cx - acx) <= 0.95 * max(box_w, aw) and cy <= acy + 0.22 * max(box_h, ah):
+                is_seated_resting = True
+                is_sitting_geom = True
 
         # Genuine upright standing posture (distance-invariant):
         is_upright_now = bool(
             has_pose and (angle >= 50.0) and (torso_dy >= 0.10 * box_h) and (ratio <= 0.68)
             and not is_sitting_geom and not is_crouching_geom and not is_seated_resting
         )
+        # Allow tall close-range standing subjects whose head/feet touch frame top/bottom
+        close_range_full_stand = bool(
+            bbox_h_norm >= 0.55 and ratio_raw <= 0.58 and y1 < 0.35 * h_pixels
+            and has_pose and angle >= 65.0 and torso_dy >= 0.16 * box_h
+        )
+        edge_ok_for_stand = bool((not at_edge and not bottom_truncated) or close_range_full_stand)
         is_vert_bbox_now = bool(
             ratio <= 0.62 and box_h >= 40.0
             and not is_sitting_geom and not is_crouching_geom and not is_seated_resting
-            and not at_edge and not bottom_truncated
+            and edge_ok_for_stand
         )
 
         # Track initial appearance posture
@@ -584,14 +638,14 @@ class FallDetector:
         # ── Standing calibration ──
         is_standing_frame = bool(
             not is_sitting_geom and not is_crouching_geom and not is_seated_resting
-            and not at_edge and not bottom_truncated
+            and edge_ok_for_stand
             and (
                 (has_pose and is_upright_now and angle >= 55.0 and torso_dy >= 0.12 * box_h and ratio <= 0.60)
                 or (ratio <= 0.58 and box_h >= 50.0 and (not has_pose or angle >= 50.0))
             )
         )
         is_strict_standing = bool(
-            has_pose and is_standing_frame and angle >= 65.0 and torso_dy >= 0.18 * box_h and ratio <= 0.55
+            has_pose and is_standing_frame and angle >= 65.0 and torso_dy >= 0.12 * box_h and ratio <= 0.55
         )
         if self._initial_posture_lying.get(tid, False):
             if is_strict_standing:
@@ -600,7 +654,7 @@ class FallDetector:
                 if streak >= 6:
                     self._was_upright[tid] = True
                     self._initial_posture_lying[tid] = False
-                    self._stand_ref[tid] = (bbox_h_norm, box_w, float(y1), float(y2), ratio)
+                    self._stand_ref[tid] = (bbox_h_norm, box_w, cx, float(y1), float(y2), ratio)
                     prev = self._stand_height.get(tid, 0.0)
                     if bbox_h_norm > prev:
                         self._stand_height[tid] = bbox_h_norm
@@ -616,16 +670,32 @@ class FallDetector:
                     self._stand_height[tid] = bbox_h_norm
                     prev = bbox_h_norm
                 if tid not in self._stand_ref:
-                    self._stand_ref[tid] = (bbox_h_norm, box_w, float(y1), float(y2), ratio)
-                elif bbox_h_norm >= 0.88 * prev:
-                    sref_h, sref_w, sref_y1, sref_y2, sref_r = self._stand_ref[tid]
+                    self._stand_ref[tid] = (bbox_h_norm, box_w, cx, float(y1), float(y2), ratio)
+                elif bbox_h_norm >= 0.85 * prev:
+                    sref_h, sref_w, sref_cx, sref_y1, sref_y2, sref_r = self._stand_ref[tid]
+                    new_y1 = (0.70 * sref_y1 + 0.30 * float(y1)) if is_strict_standing else min(sref_y1, float(y1))
+                    new_y2 = (0.70 * sref_y2 + 0.30 * float(y2)) if is_strict_standing else float(y2)
+                    new_cx = 0.70 * sref_cx + 0.30 * cx
                     self._stand_ref[tid] = (
                         max(sref_h, bbox_h_norm),
                         min(sref_w, box_w) if ratio <= 0.55 else sref_w,
-                        min(sref_y1, float(y1)),
-                        float(y2),
+                        new_cx,
+                        new_y1,
+                        new_y2,
                         min(sref_r, ratio),
                     )
+                elif streak >= 8 and is_strict_standing:
+                    # Adapt reference height/position when person walks across perspective depth
+                    sref_h, sref_w, sref_cx, sref_y1, sref_y2, sref_r = self._stand_ref[tid]
+                    self._stand_ref[tid] = (
+                        0.80 * sref_h + 0.20 * bbox_h_norm,
+                        0.80 * sref_w + 0.20 * box_w,
+                        0.75 * sref_cx + 0.25 * cx,
+                        0.75 * sref_y1 + 0.25 * float(y1),
+                        0.75 * sref_y2 + 0.25 * float(y2),
+                        min(sref_r, ratio),
+                    )
+                    self._stand_height[tid] = max(bbox_h_norm, 0.85 * prev)
         elif (has_pose and angle < 45.0) or ratio >= 0.68 or is_sitting_geom:
             self._upright_streak[tid] = 0
 
@@ -639,15 +709,16 @@ class FallDetector:
         # their feet (y2 stays on the floor), height shrinks relative to standing height, and aspect ratio widens.
         detect_foreshortened_fall = False
         if stand_ref is not None and self._was_upright.get(tid, False):
-            ref_h_norm, ref_w, ref_y1, ref_y2, ref_ratio = stand_ref
+            ref_h_norm, ref_w, ref_cx, ref_y1, ref_y2, ref_ratio = stand_ref
             peak_h_norm = max(stand_h or 0.0, ref_h_norm)
-            ref_h_px = max(30.0, peak_h_norm * h_pixels)
+            ref_h_px = max(30.0, ref_h_norm * h_pixels)
             head_drop_px = float(y1) - ref_y1
             feet_shift_px = float(y2) - ref_y2
             ref_cy = (ref_y1 + ref_y2) * 0.5
 
             lk, rk = _kp(kps, L_KNEE), _kp(kps, R_KNEE)
             la, ra = _kp(kps, L_ANKLE), _kp(kps, R_ANKLE)
+            sh_pts_v = [p for p in (ls, rs) if _vis(p, 0.25)]
             hip_pts = [p for p in (lh, rh) if _vis(p, 0.25)]
             knee_pts = [p for p in (lk, rk) if _vis(p, 0.25)]
             ank_pts = [p for p in (la, ra) if _vis(p, 0.25)]
@@ -660,42 +731,66 @@ class FallDetector:
                 avg_ank_y = sum(p[1] for p in ank_pts) / len(ank_pts)
                 avg_ank_x = sum(p[0] for p in ank_pts) / len(ank_pts)
                 if (
-                    (avg_knee_y - avg_hip_y) >= 0.22 * box_h
+                    ratio < 0.95
+                    and box_h >= 0.58 * ref_h_px
+                    and (avg_knee_y - avg_hip_y) >= 0.22 * box_h
                     and (avg_ank_y - avg_hip_y) >= 0.38 * box_h
                     and (avg_ank_y - avg_knee_y) >= 0.08 * box_h
                     and abs(avg_knee_x - avg_hip_x) <= 0.25 * box_w
                     and abs(avg_ank_x - avg_hip_x) <= 0.30 * box_w
                 ):
                     is_vertical_leg_support = True
+                elif (
+                    (x1 <= 0.10 * float(w or 1) or x2 >= 0.90 * float(w or 1))
+                    and sh_pts_v
+                    and has_pose
+                    and angle >= 55.0
+                    and torso_dy >= 0.28 * box_h
+                ):
+                    # Fisheye / wide-angle side-margin standing (e.g. leaning on corner wall/pillar)
+                    avg_sh_y_v = sum(p[1] for p in sh_pts_v) / len(sh_pts_v)
+                    if (
+                        (avg_ank_y - avg_sh_y_v) >= 0.50 * box_h
+                        and (avg_ank_y - avg_hip_y) >= 0.24 * box_h
+                    ):
+                        is_vertical_leg_support = True
 
+            is_bench_recline = bool(
+                is_sitting_geom and 1.00 <= ratio <= 1.65 and has_pose and 8.0 <= angle <= 38.0
+            )
             guards_ok = bool(
                 not is_seated_resting
-                and not at_edge
+                and not is_bench_recline
+                and not is_edge_fragment
                 and not bottom_truncated
                 and not is_standing_legs_extended
                 and not is_vertical_leg_support
                 and (not has_pose or torso_dy >= 0.08 * box_h)
             )
+            # Net vertical body compression (head dropping toward stationary feet, NOT walking down stairs)
+            compression_px = head_drop_px - max(0.0, feet_shift_px)
             entry_ok = bool(
                 guards_ok
-                and bbox_h_norm <= peak_h_norm * 0.85
-                and head_drop_px >= 0.10 * ref_h_px
-                and feet_shift_px >= -0.18 * ref_h_px
-                and cy >= (ref_cy - 0.05 * ref_h_px)
-                and 0.66 <= ratio <= 1.40
-                and (ratio >= ref_ratio * 1.18 or box_w >= ref_w * 1.20)
-                and (not has_pose or angle <= 70.5)
+                and abs(cx - ref_cx) <= 2.2 * max(box_w, ref_w)
+                and bbox_h_norm <= ref_h_norm * 0.78
+                and head_drop_px >= 0.11 * ref_h_px
+                and compression_px >= 0.11 * ref_h_px
+                and cy >= (ref_cy - 0.06 * ref_h_px)
+                and 0.65 <= ratio <= 1.48
+                and (ratio >= ref_ratio * 1.40 or box_w >= ref_w * 1.30)
+                and (not has_pose or angle <= 71.0)
             )
             hold_ok = bool(
                 (tid in self._foreshortened_since)
                 and guards_ok
-                and bbox_h_norm <= peak_h_norm * 0.90
-                and head_drop_px >= 0.06 * ref_h_px
-                and ratio >= 0.60
-                and (not has_pose or angle <= 72.0)
+                and bbox_h_norm <= max(peak_h_norm, ref_h_norm) * 0.84
+                and compression_px >= 0.09 * ref_h_px
+                and ratio >= 0.63
+                and (not has_pose or angle <= 73.0)
             )
             if entry_ok or hold_ok:
                 self._foreshortened_since.setdefault(tid, now)
+                self._seated_since.pop(tid, None)
                 detect_foreshortened_fall = True
             else:
                 self._foreshortened_since.pop(tid, None)
@@ -709,7 +804,7 @@ class FallDetector:
             (
                 stand_h is not None and self._was_upright.get(tid, False)
                 and (bbox_h_norm <= stand_h * thresh_factor)
-                and (angle < 38.0 or (ratio >= 1.25 and angle < 45.0))
+                and (angle < 38.0 or (ratio >= 1.25 and angle < 45.0) or (ratio >= 1.48 and angle < 72.0))
                 and not is_crouching_geom
                 and not is_sitting_geom
                 and not is_seated_resting
@@ -794,7 +889,10 @@ class FallDetector:
         # ════════════════════════════════════════════════════════════════
         is_laying_label = str(posture_class).lower() in ("laying", "lying", "0")
         model_confident_lying = bool(
-            posture_class is not None and is_laying_label and posture_conf >= self.min_model_conf
+            posture_class is not None
+            and is_laying_label
+            and posture_conf >= self.min_model_conf
+            and not (has_pose and angle >= 52.0 and ratio < 0.72)
         )
         if model_confident_lying:
             self._model_lying_since.setdefault(tid, now)
@@ -1062,22 +1160,32 @@ class FallDetector:
 
         # ── Furniture guard (bench / bed / sofa zone) ──
         # Lying on furniture is resting, not a floor fall. Reset all down/ground
-        # timers so that if the person later ends up on the floor (e.g. falls off
-        # the bench) the 4s confirm window starts fresh from the floor.
+        # timers when sustained on furniture, while tolerating a 1-2 frame bbox-edge
+        # graze if the person had ALREADY collapsed on the floor outside furniture.
         if on_furniture:
+            f_streak = self._furniture_streak.get(tid, 0) + 1
+            self._furniture_streak[tid] = f_streak
+            already_floor_collapsed = bool(
+                self._was_upright.get(tid, False)
+                and time_down_val >= 1.5
+                and f_streak < 3
+            )
             is_down = False
             is_fallen = False
             danger_lying = False
             is_critical = False
-            ground_t = None
-            time_lying = None
-            time_down_val = 0.0
-            self._since.pop(tid, None)
-            self._ground_candidate.pop(tid, None)
-            self._ground_time.pop(tid, None)
-            self._lying_geom_since.pop(tid, None)
-            self._model_lying_since.pop(tid, None)
-            self._foreshortened_since.pop(tid, None)
+            if not already_floor_collapsed:
+                ground_t = None
+                time_lying = None
+                time_down_val = 0.0
+                self._since.pop(tid, None)
+                self._ground_candidate.pop(tid, None)
+                self._ground_time.pop(tid, None)
+                self._lying_geom_since.pop(tid, None)
+                self._model_lying_since.pop(tid, None)
+                self._foreshortened_since.pop(tid, None)
+        else:
+            self._furniture_streak.pop(tid, None)
 
         # ── Event Confidence (Fall Certainty) ──
         event_conf = 0.0

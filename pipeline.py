@@ -1,4 +1,5 @@
 import cv2, yaml, time, logging, requests, threading, os, json, uuid
+from logging.handlers import RotatingFileHandler
 import numpy as np
 from pathlib import Path
 from collections import deque
@@ -7,12 +8,13 @@ from typing import Optional, List, Dict, Any
 
 from utils import frame_to_base64
 
-ALERT_DIR = Path("alerts")
-LOG_DIR   = Path("logs")
-ALERT_DIR.mkdir(exist_ok=True)
-LOG_DIR.mkdir(exist_ok=True)
-STUMBLE_DIR = LOG_DIR/"stumbles"
-STUMBLE_DIR.mkdir(exist_ok=True)
+ROOT = Path(__file__).resolve().parent
+ALERT_DIR = ROOT / "alerts"
+LOG_DIR   = ROOT / "logs"
+ALERT_DIR.mkdir(parents=True, exist_ok=True)
+LOG_DIR.mkdir(parents=True, exist_ok=True)
+STUMBLE_DIR = LOG_DIR / "stumbles"
+STUMBLE_DIR.mkdir(parents=True, exist_ok=True)
 
 logger = logging.getLogger("pipeline")
 
@@ -63,6 +65,39 @@ class ZoneManager:
         ZONE_MANAGERS[self.cam_id] = self
         self.load_zones()
 
+    @staticmethod
+    def _cam_query(cam_id: str) -> Dict[str, Any]:
+        cid = str(cam_id).strip()
+        clauses: List[Dict[str, Any]] = [
+            {"code": cid},
+            {"id": cid},
+            {"name": cid},
+            {"position_note": cid},
+        ]
+        try:
+            from bson import ObjectId
+            if ObjectId.is_valid(cid):
+                clauses.append({"_id": ObjectId(cid)})
+        except Exception:
+            pass
+        return {"$or": clauses}
+
+    @classmethod
+    def _sanitize_zone_value(cls, val: Any) -> Any:
+        try:
+            from bson import ObjectId
+            if isinstance(val, ObjectId):
+                return str(val)
+        except Exception:
+            pass
+        if isinstance(val, datetime):
+            return val.isoformat()
+        if isinstance(val, dict):
+            return {str(k): cls._sanitize_zone_value(v) for k, v in val.items()}
+        if isinstance(val, (list, tuple)):
+            return [cls._sanitize_zone_value(i) for i in val]
+        return val
+
     def load_zones(self, zones_list: Optional[List[Dict[str, Any]]] = None) -> None:
         """Load zones from a direct list, MongoDB, or fallback YAML file."""
         if zones_list is not None:
@@ -76,14 +111,7 @@ class ZoneManager:
             try:
                 database = self.db._get_db() if hasattr(self.db, "_get_db") else self.db
                 col = database["cctv_cameras"]
-                cam = col.find_one({
-                    "$or": [
-                        {"code": self.cam_id},
-                        {"id": self.cam_id},
-                        {"name": self.cam_id},
-                        {"position_note": self.cam_id}
-                    ]
-                })
+                cam = col.find_one(self._cam_query(self.cam_id))
                 if cam and "zones" in cam and isinstance(cam["zones"], list):
                     loaded = cam["zones"]
             except Exception as e:
@@ -102,12 +130,51 @@ class ZoneManager:
 
         self.reload_zones(loaded or [])
 
+    def _fetch_db_zones(self) -> Optional[List[Dict[str, Any]]]:
+        """Return the camera's zones from MongoDB (JSON-safe), [] if the camera has none,
+        or None if the DB / camera is unavailable (→ keep current zones)."""
+        if self.db is None:
+            return None
+        try:
+            database = self.db._get_db() if hasattr(self.db, "_get_db") else self.db
+            cam = database["cctv_cameras"].find_one(
+                self._cam_query(self.cam_id),
+                {"zones": 1},
+            )
+        except Exception as e:
+            logger.debug(f"[ZoneManager] DB refresh failed for {self.cam_id}: {e}")
+            return None
+        if not cam:
+            return None
+        zones = cam.get("zones")
+        if not isinstance(zones, list):
+            return []
+        return [self._sanitize_zone_value(dict(z)) for z in zones if isinstance(z, dict)]
+
+    def refresh_from_db(self) -> bool:
+        """[PROD] Cross-process hot-reload: poll MongoDB and apply zones if changed.
+
+        The in-memory ZONE_MANAGERS registry only works inside one process, but the
+        model server (which receives POST /zones) and every camera worker are
+        separate processes/containers — so zone edits never reached the pipeline
+        until restart. Called periodically from the camera loop.
+        Returns True if zones changed.
+        """
+        loaded = self._fetch_db_zones()
+        if loaded is None or loaded == self.zones:
+            return False
+        self.reload_zones(loaded)
+        print(f"[ZoneManager] Zones hot-reloaded from DB for '{self.cam_id}': {len(self.zones)} zone(s)")
+        return True
+
     def reload_zones(self, zones_list: List[Dict[str, Any]]) -> None:
         """Hot-swap active zones in memory safely."""
         new_zones = []
         new_compiled = []
         for z in zones_list:
-            z_copy = dict(z)
+            if not isinstance(z, dict):
+                continue
+            z_copy = self._sanitize_zone_value(dict(z))
             poly_pts = None
             pts = z_copy.get("points")
             if (z_copy.get("type") == "polygon" or pts is not None) and pts:
@@ -126,7 +193,7 @@ class ZoneManager:
                 if len(cleaned) >= 3:
                     poly_pts = np.array(cleaned, dtype=np.float32)
             new_zones.append(z_copy)
-            new_compiled.append(poly_pts) 
+            new_compiled.append(poly_pts)
 
         self.zones = new_zones
         self._compiled_polys = new_compiled
@@ -147,7 +214,13 @@ class ZoneManager:
         x2 = float(z.get("x2", 1.0)); y2 = float(z.get("y2", 1.0))
         return x1 <= cx <= x2 and y1 <= cy <= y2
 
-    def update_auto_furniture(self, odets: Optional[List[Dict[str, Any]]], w: int, h: int) -> None:
+    def update_auto_furniture(
+        self,
+        odets: Optional[List[Dict[str, Any]]],
+        w: int,
+        h: int,
+        person_bboxes: Optional[List[List[float]]] = None,
+    ) -> None:
         """Automatically accumulate persistent furniture bounding boxes from YOLO object detections."""
         if not odets or w <= 0 or h <= 0:
             return
@@ -162,10 +235,34 @@ class ZoneManager:
             obbox = od.get("bbox")
             if not obbox or len(obbox) < 4:
                 continue
+            # Ignore false furniture detections where YOLO misclassifies a lying person/mat as a bench/couch/bed
+            if person_bboxes:
+                ox1, oy1, ox2, oy2 = [float(v) for v in obbox[:4]]
+                oarea = max(1e-6, (ox2 - ox1) * (oy2 - oy1))
+                person_overlap = False
+                for pb in person_bboxes:
+                    if not pb or len(pb) < 4:
+                        continue
+                    px1, py1, px2, py2 = [float(v) for v in pb[:4]]
+                    ix1, iy1 = max(ox1, px1), max(oy1, py1)
+                    ix2, iy2 = min(ox2, px2), min(oy2, py2)
+                    inter = max(0.0, ix2 - ix1) * max(0.0, iy2 - iy1)
+                    parea = max(1e-6, (px2 - px1) * (py2 - py1))
+                    iou_op = inter / max(1e-6, oarea + parea - inter)
+                    if iou_op >= 0.45:
+                        person_overlap = True
+                        break
+                if person_overlap:
+                    continue
             nx1 = max(0.0, min(1.0, float(obbox[0]) / float(w)))
             ny1 = max(0.0, min(1.0, float(obbox[1]) / float(h)))
             nx2 = max(0.0, min(1.0, float(obbox[2]) / float(w)))
             ny2 = max(0.0, min(1.0, float(obbox[3]) / float(h)))
+            # Reject floor mats / carpets misclassified as giant couches/beds covering bottom >=30% of frame.
+            # Scoped to soft-furniture classes: a large near-camera bench is real seating, not a carpet.
+            if (cls_name in {"couch", "sofa", "bed"}
+                    and (nx2 - nx1) * (ny2 - ny1) >= 0.30 and ny2 >= 0.90):
+                continue
             if (nx2 - nx1) <= 0.02 or (ny2 - ny1) <= 0.02:
                 continue
 
@@ -220,12 +317,14 @@ class ZoneManager:
         for i, z in enumerate(self.zones):
             if self._is_furniture(z) and self._point_in(i, z, nx, ny):
                 return z.get("name") or f"furniture-{i+1}"
-        by2 = float(bbox[3]) / float(h)
         for fz in self._auto_furniture:
             if fz.get("hits", 0) >= 2:
-                if fz["x1"] <= nx <= fz["x2"] and fz["y1"] <= ny <= fz["y2"]:
-                    if by2 <= fz["y2"] + 0.08:
-                        return fz.get("name", "auto-furniture")
+                fw = max(1e-4, fz["x2"] - fz["x1"])
+                fh = max(1e-4, fz["y2"] - fz["y1"])
+                pad_x = 0.04 * fw
+                pad_y = 0.04 * fh
+                if (fz["x1"] + pad_x) <= nx <= (fz["x2"] - pad_x) and (fz["y1"] + pad_y) <= ny <= (fz["y2"] - pad_y):
+                    return fz.get("name", "auto-furniture")
         return None
 
     def in_zone(self, cx: float, cy: float, detector_type: Optional[str] = None) -> bool:
@@ -246,8 +345,9 @@ class ZoneManager:
                 continue
             allowed = z.get("detectors")
             if allowed and isinstance(allowed, list) and len(allowed) > 0:
-                if detector_type and detector_type not in allowed and "all" not in allowed:
-                    continue
+                if "all" not in allowed:
+                    if detector_type is None or detector_type not in allowed:
+                        continue
             poly = self._compiled_polys[i] if i < len(self._compiled_polys) else None
             if poly is not None:
                 if cv2.pointPolygonTest(poly, (float(cx), float(cy)), False) >= 0:
@@ -295,6 +395,41 @@ class ZoneManager:
         # If no inclusion zones configured (only exclusion zones exist), default to True
         return True
 
+    def zone_name_at(self, cx: float, cy: float, detector_type: Optional[str] = None) -> Optional[str]:
+        """Return the matched inclusion zone's name/label/id at normalized point (cx, cy),
+        or None if full-frame / no inclusion zone matched / rejected by an exclusion zone."""
+        if not self.zones:
+            return None
+
+        # Reject if inside an applicable exclusion zone
+        for i, z in enumerate(self.zones):
+            if self._is_furniture(z):
+                continue
+            if not z.get("exclusion", False) and z.get("type") != "exclusion":
+                continue
+            allowed = z.get("detectors")
+            if allowed and isinstance(allowed, list) and len(allowed) > 0:
+                if "all" not in allowed:
+                    if detector_type is None or detector_type not in allowed:
+                        continue
+            if self._point_in(i, z, cx, cy):
+                return None
+
+        # Return first matching inclusion zone name
+        for i, z in enumerate(self.zones):
+            if self._is_furniture(z):
+                continue
+            if z.get("exclusion", False) or z.get("type") == "exclusion":
+                continue
+            allowed = z.get("detectors")
+            if allowed and isinstance(allowed, list) and len(allowed) > 0:
+                if detector_type and detector_type not in allowed and "all" not in allowed:
+                    continue
+            if self._point_in(i, z, cx, cy):
+                return str(z.get("name") or z.get("label") or z.get("id") or f"Zone-{i+1}")
+
+        return None
+
     def draw(self, frame: np.ndarray, color: tuple = (255, 255, 0)) -> None:
         """Draw zone boundaries and detector tags on the video frame."""
         if not self.zones:
@@ -302,7 +437,7 @@ class ZoneManager:
         h, w = frame.shape[:2]
         base_color = color
         for i, z in enumerate(self.zones):
-            name = z.get("name") or z.get("label", f"Zone-{i+1}")
+            name = z.get("name") or z.get("label") or z.get("id") or f"Zone-{i+1}"
             dets = z.get("detectors")
             tag = f"{name} ({','.join(dets)})" if dets else name
             if self._is_furniture(z):
@@ -414,7 +549,7 @@ class AlertDispatcher:
         self.save_local = os.getenv("SAVE_LOCAL_SNAPSHOTS", "true").lower() in ("true", "1", "yes")
 
         try:
-            cfg = yaml.safe_load(Path("config/thresholds.yaml").read_text())
+            cfg = yaml.safe_load((ROOT / "config/thresholds.yaml").read_text(encoding="utf-8"))
         except Exception:
             cfg = {}
         if "save_local_snapshots" in cfg:
@@ -428,11 +563,20 @@ class AlertDispatcher:
         self._reset_mtime = None
         self._reset_thread = None
 
-        logging.basicConfig(
-            filename=str(LOG_DIR/"alerts.log"),
-            level=logging.WARNING,
-            format="%(asctime)s | %(message)s")
         self._log = logging.getLogger("alert")
+        self._log.setLevel(logging.WARNING)
+        if not self._log.handlers:
+            try:
+                handler = RotatingFileHandler(
+                    str(LOG_DIR / "alerts.log"),
+                    maxBytes=10 * 1024 * 1024,
+                    backupCount=5,
+                    encoding="utf-8",
+                )
+                handler.setFormatter(logging.Formatter("%(asctime)s | %(message)s"))
+                self._log.addHandler(handler)
+            except Exception:
+                pass
 
         try:
             self._reset_thread = threading.Thread(target=self._reset_watcher, daemon=True)

@@ -1,7 +1,10 @@
-import cv2, time
+import cv2, os, time, uuid
 import numpy as np
 from pathlib import Path
 from PIL import Image, ImageDraw, ImageFont
+from security import mask_url
+
+ROOT = Path(__file__).resolve().parent
 
 def preprocess(frame, w, h):
     if frame.shape[1]!=w or frame.shape[0]!=h:
@@ -171,10 +174,14 @@ class Visualizer:
     def banner(self, frame, atype):
         c = {"fall_warning": (0, 165, 255),
              "fall":         (0, 0, 220),
-             "hand_sos":     (0, 200, 0)}
+             "hand_sos":     (0, 200, 0),
+             "pose_sos":     (0, 165, 255),
+             "critical_sos": (0, 0, 255)}.get(atype, (0, 0, 220))
         l = {"fall_warning": "FALL WARNING",
              "fall":         "FALL DETECTED",
-             "hand_sos":     "SILENT SOS HAND"}
+             "hand_sos":     "SILENT SOS HAND",
+             "pose_sos":     "HANDS UP SOS",
+             "critical_sos": "CRITICAL SOS"}.get(atype, str(atype).upper())
         h, w = frame.shape[:2]
         cv2.rectangle(frame, (0, h - 50), (w, h), c, -1)
         cv2.putText(frame, f"!!! {l} !!!", (20, h - 14),
@@ -260,6 +267,73 @@ import json
 from datetime import datetime
 from typing import Union, Optional, Tuple
 
+def _sanitize_meta(obj):
+    if isinstance(obj, dict):
+        return {
+            k: (mask_url(v) if isinstance(v, str) and ("rtsp://" in v or "http://" in v or "https://" in v) else _sanitize_meta(v))
+            for k, v in obj.items()
+        }
+    if isinstance(obj, list):
+        return [_sanitize_meta(x) for x in obj]
+    return obj
+
+
+def _append_rotating_log(log_path: Path, line: str, max_bytes: int = 10 * 1024 * 1024, backups: int = 5) -> None:
+    """Append line to log file with simple size-based rotation so disk never fills."""
+    log_path.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        if log_path.exists() and log_path.stat().st_size >= max_bytes:
+            for idx in range(backups - 1, 0, -1):
+                src = log_path.with_name(f"{log_path.name}.{idx}")
+                dst = log_path.with_name(f"{log_path.name}.{idx + 1}")
+                if src.exists():
+                    os.replace(src, dst)
+            os.replace(log_path, log_path.with_name(f"{log_path.name}.1"))
+    except OSError:
+        pass
+    with open(log_path, "a", encoding="utf-8") as lf:
+        lf.write(line)
+
+
+def cleanup_old_snapshots(
+    directories=None,
+    retention_days: Optional[float] = None,
+    now_ts: Optional[float] = None,
+) -> int:
+    """Delete snapshot/alert artifacts (`.jpg`, `.png`, `.json`) older than `retention_days`.
+    Returns number of deleted files. Set `SNAPSHOT_RETENTION_DAYS=0` to disable.
+    """
+    if retention_days is None:
+        try:
+            retention_days = float(os.getenv("SNAPSHOT_RETENTION_DAYS", "14"))
+        except ValueError:
+            retention_days = 14.0
+    if retention_days <= 0:
+        return 0
+    cutoff = (now_ts if now_ts is not None else time.time()) - (retention_days * 86400.0)
+    dirs = directories or [ROOT / "logs" / "snapshots", ROOT / "alerts", ROOT / "logs" / "stumbles"]
+    removed = 0
+    for d in dirs:
+        dp = Path(d)
+        if not dp.is_dir():
+            continue
+        try:
+            for entry in dp.iterdir():
+                if not entry.is_file() or entry.name.startswith("."):
+                    continue
+                if entry.suffix.lower() not in (".jpg", ".jpeg", ".png", ".json"):
+                    continue
+                try:
+                    if entry.stat().st_mtime < cutoff:
+                        entry.unlink()
+                        removed += 1
+                except OSError:
+                    pass
+        except OSError:
+            pass
+    return removed
+
+
 def save_annotated_snapshot(
     frame,
     event_type: str,
@@ -267,20 +341,22 @@ def save_annotated_snapshot(
     label: str = "",
     color: tuple = (0, 0, 255),
     coord_size: tuple = None,
-    snapshot_dir: Union[str, Path] = "logs/snapshots",
+    snapshot_dir: Union[str, Path] = None,
     save_local: bool = True,
     extra_meta: dict = None,
     max_width: int = 1280,
     quality: int = 90,
     all_tracks: Optional[list] = None,
+    status_code: Optional[int] = None,
+    **_ignored_kwargs,
 ) -> Tuple[str, Optional[str]]:
     """
     Annotates frame with bounding box and label.
     1. Returns base64 data URL string.
     2. If save_local is True:
-       - Saves JPEG image to snapshot_dir / f"{event_type}_{ts}.jpg"
-       - Saves JSON metadata to f"{event_type}_{ts}.json"
-       - Appends line to logs/alerts.log
+       - Saves JPEG image to snapshot_dir / f"{event_type}_{ts}_{rand}.jpg"
+       - Saves JSON metadata to matching `.json`
+       - Appends line to logs/alerts.log (with rotation)
        - Returns (base64_str, str(file_path))
     Otherwise returns (base64_str, None).
     """
@@ -320,13 +396,21 @@ def save_annotated_snapshot(
 
     b64_url = frame_to_base64(img, max_width=max_width, quality=quality)
     saved_path_str = None
+    clean_meta = _sanitize_meta(extra_meta or {})
+    if status_code is not None and isinstance(clean_meta, dict):
+        clean_meta.setdefault("status_code", int(status_code))
 
     if save_local:
         try:
-            s_dir = Path(snapshot_dir)
+            s_dir = Path(snapshot_dir) if snapshot_dir else (ROOT / "logs" / "snapshots")
+            if not s_dir.is_absolute():
+                s_dir = ROOT / s_dir
             s_dir.mkdir(parents=True, exist_ok=True)
+            safe_etype = "".join(c if c.isalnum() or c in ("_", "-") else "_" for c in str(event_type))
             ts = datetime.now().strftime("%Y%m%d_%H%M%S_%f")
-            out_file = s_dir / f"{event_type}_{ts}.jpg"
+            # [SECURITY + CONCURRENCY] 48-bit random suffix prevents multi-camera collision & URL enumeration
+            rand_tag = uuid.uuid4().hex[:12]
+            out_file = s_dir / f"{safe_etype}_{ts}_{rand_tag}.jpg"
             cv2.imwrite(str(out_file), img, [int(cv2.IMWRITE_JPEG_QUALITY), quality])
             saved_path_str = str(out_file)
 
@@ -336,19 +420,16 @@ def save_annotated_snapshot(
                 "timestamp": datetime.now().isoformat(),
                 "event_type": event_type,
                 "label": label,
-                "image_file": str(out_file),
+                "image_file": out_file.name,
                 "bbox": [int(v) for v in bbox] if bbox is not None else None,
-                "extra": extra_meta or {}
+                "extra": clean_meta,
             }
             with open(meta_file, 'w', encoding='utf-8') as f:
-                json.dump(meta_data, f, indent=2, ensure_ascii=False)
+                json.dump(meta_data, f, indent=2, ensure_ascii=False, default=str)
 
-            # Append to logs/alerts.log
-            log_dir = Path("logs")
-            log_dir.mkdir(parents=True, exist_ok=True)
-            log_line = f"{datetime.now().strftime('%Y-%m-%d %H:%M:%S,%f')[:-3]} | ALERT: {label or event_type.upper()} | file={out_file.name} | {repr(extra_meta or {})}\n"
-            with open(log_dir / "alerts.log", "a", encoding="utf-8") as lf:
-                lf.write(log_line)
+            # Append to logs/alerts.log with size rotation
+            log_line = f"{datetime.now().strftime('%Y-%m-%d %H:%M:%S,%f')[:-3]} | ALERT: {label or event_type.upper()} | file={out_file.name} | {repr(clean_meta)}\n"
+            _append_rotating_log(ROOT / "logs" / "alerts.log", log_line)
 
             print(f"  [SNAPSHOT SAVED] {out_file} (logged to logs/alerts.log)")
         except Exception as e:

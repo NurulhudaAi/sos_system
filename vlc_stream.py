@@ -2,60 +2,72 @@
 """
 vlc_stream.py
 VLCStreamManager — แปลง RTSP / ไฟล์วิดีโอ เป็น HTTP stream
-ให้ OpenCV อ่านได้ผ่าน localhost
+ให้ OpenCV อ่านได้ผ่าน localhost (127.0.0.1)
 """
+import os
 import subprocess
 import time
 import logging
 import socket
+import shutil
 from pathlib import Path
 from typing import Optional
+from security import mask_url
 
+ROOT = Path(__file__).resolve().parent
 logger = logging.getLogger(__name__)
 
 
-def _free_port(default: int) -> int:
-    """หา port ที่ว่างอยู่"""
+def _free_port(default: int, host: str = "127.0.0.1") -> int:
+    """หา port ที่ว่างอยู่บน interface ที่กำหนด"""
     with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
         try:
-            s.bind(("", default))
+            s.bind((host, default))
             return default
         except OSError:
-            s.bind(("", 0))
+            s.bind((host, 0))
             return s.getsockname()[1]
 
 
 class VLCStreamManager:
     """
     เปิด VLC ใน background เพื่อ transcode
-    - RTSP camera  → HTTP MJPEG stream
+    - RTSP camera  → HTTP MJPEG stream (bound to 127.0.0.1 by default)
     - ไฟล์วิดีโอ   → HTTP MJPEG stream
     แล้วคืน URL ให้ OpenCV เปิดต่อ
     """
 
     def __init__(
         self,
-        src:    str,
-        width:  int  = 1280,
-        height: int  = 720,
-        fps:    int  = 10,
-        port:   int  = 8081,
+        src:       str,
+        width:     int = 1280,
+        height:    int = 720,
+        fps:       int = 10,
+        port:      int = 8081,
+        bind_host: Optional[str] = None,
     ):
-        self.src    = src
-        self.width  = width
-        self.height = height
-        self.fps    = fps
-        self.port   = _free_port(port)
+        self.src       = str(src).strip()
+        self.width     = int(width)
+        self.height    = int(height)
+        self.fps       = int(fps)
+        # [SECURITY] Bind loopback only unless explicitly overridden via VLC_BIND_HOST
+        self.bind_host = bind_host or os.getenv("VLC_BIND_HOST", "127.0.0.1")
+        self.port      = _free_port(port, host=self.bind_host)
         self._proc: Optional[subprocess.Popen] = None
+        self._log_fh = None
+        self._log_path = ROOT / "logs" / f"vlc_{self.port}.log"
 
     # ─── Build VLC command ────────────────────────────────────────────────────
 
     def _build_cmd(self) -> list:
+        if not self.src or self.src.startswith("-"):
+            raise ValueError("Invalid VLC input source (cannot be empty or start with '-')")
+
         sout = (
             f"#transcode{{vcodec=MJPG,vb=4000,scale=1,"
             f"width={self.width},height={self.height},fps={self.fps},"
             f"acodec=none}}"
-            f":std{{access=http,mux=mpjpeg,dst=0.0.0.0:{self.port}/}}"
+            f":std{{access=http,mux=mpjpeg,dst={self.bind_host}:{self.port}/}}"
         )
 
         src_path = Path(self.src)
@@ -63,7 +75,7 @@ class VLCStreamManager:
 
         vlc_bin = "/Applications/VLC.app/Contents/MacOS/VLC"
         if not Path(vlc_bin).exists():
-            vlc_bin = "vlc"
+            vlc_bin = shutil.which("cvlc") or shutil.which("vlc") or "vlc"
 
         cmd = [
             vlc_bin, "-I", "dummy",
@@ -71,9 +83,10 @@ class VLCStreamManager:
             "--repeat",
             "--input-repeat=65535",
             "--no-video-title-show",
-            input_src,
             f"--sout={sout}",
             "--sout-keep",
+            "--",
+            input_src,
         ]
         return cmd
 
@@ -82,37 +95,52 @@ class VLCStreamManager:
     def start(self, wait: float = 3.0) -> str:
         """เริ่ม VLC แล้วคืน URL สำหรับ OpenCV"""
         cmd = self._build_cmd()
-        logger.info(f"[VLC] Starting: {' '.join(cmd)}")
+        safe_cmd_str = " ".join(mask_url(part) for part in cmd)
+        logger.info(f"[VLC] Starting: {safe_cmd_str}")
+
+        # [FIX] Write stderr to a truncated file instead of an unread PIPE so
+        # VLC never deadlocks once 64 KB of decoder warnings accumulate.
+        self._log_path.parent.mkdir(parents=True, exist_ok=True)
+        self._log_fh = open(self._log_path, "wb")
 
         try:
             self._proc = subprocess.Popen(
                 cmd,
                 stdout=subprocess.DEVNULL,
-                stderr=subprocess.PIPE,
+                stderr=self._log_fh,
             )
         except FileNotFoundError:
+            self._close_log()
             raise RuntimeError(
-                "VLC ไม่ได้ติดตั้ง — ติดตั้งด้วย: brew install vlc (Mac) หรือ apt install vlc (Linux)"
+                "VLC ไม่ได้ติดตั้ง — ติดตั้งด้วย: brew install vlc (Mac) หรือ apt install vlc-bin (Linux)"
             )
 
-        # รอให้ VLC พร้อม
         time.sleep(wait)
 
         if self._proc.poll() is not None:
-            stderr_bytes = b""
+            self._close_log()
+            error_msg = "unknown error"
             try:
-                stderr_bytes = self._proc.stderr.read() if self._proc.stderr else b""
+                if self._log_path.exists():
+                    error_msg = mask_url(self._log_path.read_text(encoding="utf-8", errors="ignore")) or error_msg
             except Exception:
                 pass
-            error_msg = stderr_bytes.decode("utf-8", errors="ignore") or "unknown error"
             raise RuntimeError(
                 f"VLC หยุดทำงานก่อนกำหนด (exit code {self._proc.returncode})\n"
                 f"Error: {error_msg[:500]}"
             )
 
-        url = f"http://localhost:{self.port}/"
+        url = f"http://127.0.0.1:{self.port}/"
         logger.info(f"[VLC] Stream ready: {url}")
         return url
+
+    def _close_log(self):
+        if self._log_fh is not None:
+            try:
+                self._log_fh.close()
+            except Exception:
+                pass
+            self._log_fh = None
 
     def stop(self):
         """หยุด VLC"""
@@ -124,6 +152,7 @@ class VLCStreamManager:
                 self._proc.kill()
             logger.info("[VLC] Stopped")
         self._proc = None
+        self._close_log()
 
     def is_alive(self) -> bool:
         return self._proc is not None and self._proc.poll() is None
@@ -140,11 +169,8 @@ class VLCStreamManager:
         """เช็คว่า stream ยังตอบสนองอยู่ไหม"""
         import urllib.request
         try:
-            urllib.request.urlopen(
-                f"http://localhost:{self.port}/",
-                timeout=3
-            )
-            return True
+            with urllib.request.urlopen(f"http://127.0.0.1:{self.port}/", timeout=3):
+                return True
         except Exception:
             return False
 

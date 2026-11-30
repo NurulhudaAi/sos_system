@@ -25,6 +25,7 @@ import socketserver
 import sys
 import threading
 import time
+import uuid
 from collections import defaultdict, deque
 from datetime import datetime, timezone
 from pathlib import Path
@@ -314,8 +315,10 @@ def run_live_stream(source, port=8081, send_db=True, cam_id="default"):
     fall_cfg = cfg.get("fall", {})
     hand_cfg = cfg.get("hand_sos", {})
     pose_cfg = cfg.get("hands_over_head", {})
-    # Zero-config Zone Manager: defaults to Full-Frame detection everywhere
-    zones = ZoneManager(cam_id=cam_id)
+    # DB-backed Zone Manager: loads zones from MongoDB cctv_cameras (or config/zones.yaml), defaults to Full-Frame
+    zones = ZoneManager(path=str(ROOT / "config/zones.yaml"), cam_id=cam_id, db=db_module)
+    signal_cfg = db_module.get_camera_signal_config(cam_id)
+    last_cfg_refresh_ts = time.time()
     logger.info(f"Zones initialized for cam_id={cam_id!r}: {len(zones.zones)} active (send_db={send_db})")
 
     tracker = HungarianTracker(frame_w=1920, frame_h=1080, max_lost=30)
@@ -389,6 +392,18 @@ def run_live_stream(source, port=8081, send_db=True, cam_id="default"):
         now = time.time()
         elapsed_sec = now - t_start
 
+        if now - last_cfg_refresh_ts > 10.0:
+            last_cfg_refresh_ts = now
+            try:
+                zones.refresh_from_db()
+                signal_cfg = db_module.get_camera_signal_config(cam_id)
+            except Exception:
+                pass
+
+        fall_active = bool(signal_cfg.get("fall", True))
+        hand_active = bool(signal_cfg.get("hand_sos", True))
+        pose_active = bool(signal_cfg.get("pose_sos", signal_cfg.get("hand_sos", True)))
+
         frame = preprocess(raw, 1920, 1080)
         h, w = 1080, 1920
 
@@ -398,6 +413,7 @@ def run_live_stream(source, port=8081, send_db=True, cam_id="default"):
         assigned = tracker.update(nms_containment(people))
 
         vis = frame.copy()
+        zones.draw(vis)
         cv2.putText(vis, f"TIME: {elapsed_sec:.1f}s | DETECTED: {len(assigned)} | Port: {port}", (20, 40), cv2.FONT_HERSHEY_SIMPLEX, 0.8, (0, 255, 255), 2)
 
         for p in assigned:
@@ -410,10 +426,18 @@ def run_live_stream(source, port=8081, send_db=True, cam_id="default"):
 
             x1, y1, x2, y2 = bbox
             cx, cy = (x1 + x2) / 2.0 / w, (y1 + y2) / 2.0 / h
+            in_fall_zone = zones.in_zone(cx, cy, detector_type="fall")
+            in_pose_zone = zones.in_zone(cx, cy, detector_type="pose_sos")
+            in_hand_zone = zones.in_zone(cx, cy, detector_type="hand_sos")
+            if not (in_fall_zone or in_pose_zone or in_hand_zone):
+                continue
 
             # Process Fall
-            fr = fall_d.process(tid, kps, bbox, h, w, posture_class=posture_class, posture_conf=posture_conf, timestamp=elapsed_sec,
-                                on_furniture=bool(zones.furniture_at(kps, bbox, w, h)))
+            if fall_active and in_fall_zone:
+                fr = fall_d.process(tid, kps, bbox, h, w, posture_class=posture_class, posture_conf=posture_conf, timestamp=elapsed_sec,
+                                    on_furniture=bool(zones.furniture_at(kps, bbox, w, h)))
+            else:
+                fr = {"is_fallen": False, "danger_lying": False, "is_critical": False}
             is_critical = fr.get("is_critical") and not fr.get("recovered_quickly")
             is_confirmed = (fr.get("is_fallen") or fr.get("danger_lying")) and not fr.get("recovered_quickly")
             is_down = fr.get("is_down", False)
@@ -455,16 +479,26 @@ def run_live_stream(source, port=8081, send_db=True, cam_id="default"):
                         recent_alerts.appendleft({"time": f"{elapsed_sec:.1f}s", "type": "Fall", "label": lbl})
                         _fall_last_ts[tid] = elapsed_sec
                         fall_ev[tid] = True
-                        ev_uuid = ""
+                        ev_uuid = str(uuid.uuid4())
                         if send_db:
                             try:
                                 b64 = create_bbox_snapshot_base64(frame, bbox=bbox, label=lbl, color=(0, 0, 255))
+                                matched_z = zones.zone_name_at(cx, cy, detector_type="fall")
+                                iso_ts = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
                                 ev_uuid = db_module.insert_incident(
+                                    event_uuid=ev_uuid,
                                     detection_type="Fall",
-                                    zone="Live_Camera",
+                                    zone=matched_z or cam_id or "Live_Camera",
                                     confidence=event_conf,
-                                    snapshotUrl=b64,
-                                    metadata={"track_id": tid, "time_down": round(down_duration, 1)}
+                                    timestamp=iso_ts,
+                                    severity="Critical" if is_critical else "High",
+                                    metadata={
+                                        "cameraId": cam_id,
+                                        "zone_name": matched_z,
+                                        "snapshotUrl": b64,
+                                        "track_id": tid,
+                                        "time_down": round(down_duration, 1),
+                                    },
                                 )
                             except Exception as e:
                                 logger.error(f"DB insert error: {e}")
@@ -487,7 +521,7 @@ def run_live_stream(source, port=8081, send_db=True, cam_id="default"):
             both_overhead = _are_both_arms_over_head(kps)
             head_res = head_d.process(tid, kps, h, w, timestamp=elapsed_sec) if not is_lying else {}
 
-            is_pose_active = both_overhead or head_res.get("hands_over_head", False)
+            is_pose_active = pose_active and in_pose_zone and (both_overhead or head_res.get("hands_over_head", False))
             if is_pose_active and not is_lying:
                 if tid not in overhead_start_ts:
                     overhead_start_ts[tid] = elapsed_sec
@@ -504,12 +538,23 @@ def run_live_stream(source, port=8081, send_db=True, cam_id="default"):
                         if send_db:
                             try:
                                 b64 = create_bbox_snapshot_base64(frame, bbox=bbox, label=lbl, color=(0, 165, 255))
+                                matched_z = zones.zone_name_at(cx, cy, detector_type="pose_sos")
+                                iso_ts = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
                                 db_module.insert_incident(
+                                    event_uuid=str(uuid.uuid4()),
                                     detection_type="Gesture",
-                                    zone="Live_Camera",
+                                    zone=matched_z or cam_id or "Live_Camera",
                                     confidence=0.98,
-                                    snapshotUrl=b64,
-                                    metadata={"track_id": tid, "gesture_type": pose_type_str, "hold_sec": round(hold_sec, 1)}
+                                    timestamp=iso_ts,
+                                    severity="High",
+                                    metadata={
+                                        "cameraId": cam_id,
+                                        "zone_name": matched_z,
+                                        "snapshotUrl": b64,
+                                        "track_id": tid,
+                                        "gesture_type": pose_type_str,
+                                        "hold_sec": round(hold_sec, 1),
+                                    },
                                 )
                             except Exception as e:
                                 logger.error(f"DB insert error: {e}")
@@ -523,7 +568,7 @@ def run_live_stream(source, port=8081, send_db=True, cam_id="default"):
             if len(kps) >= 3:
                 face_visible = any(float(kps[i][2]) >= 0.15 for i in (0, 1, 2))
 
-            if not both_overhead and not is_lying and not fall_ev.get(tid) and face_visible:
+            if hand_active and in_hand_zone and not both_overhead and not is_lying and not fall_ev.get(tid) and face_visible:
                 prev_hs = hand_states.get(tid, 0)
                 hs = prev_hs
                 hdet = False
@@ -579,12 +624,23 @@ def run_live_stream(source, port=8081, send_db=True, cam_id="default"):
                         if send_db:
                             try:
                                 b64 = create_bbox_snapshot_base64(frame, bbox=bbox, label=lbl, color=(0, 200, 0))
+                                matched_z = zones.zone_name_at(cx, cy, detector_type="hand_sos")
+                                iso_ts = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
                                 db_module.insert_incident(
+                                    event_uuid=str(uuid.uuid4()),
                                     detection_type="Gesture",
-                                    zone="Live_Camera",
+                                    zone=matched_z or cam_id or "Live_Camera",
                                     confidence=0.95,
-                                    snapshotUrl=b64,
-                                    metadata={"track_id": tid, "gesture_type": "Hand SOS Signal", "held_sec": 3.0}
+                                    timestamp=iso_ts,
+                                    severity="High",
+                                    metadata={
+                                        "cameraId": cam_id,
+                                        "zone_name": matched_z,
+                                        "snapshotUrl": b64,
+                                        "track_id": tid,
+                                        "gesture_type": "Hand SOS Signal",
+                                        "held_sec": 3.0,
+                                    },
                                 )
                             except Exception as e:
                                 logger.error(f"DB insert error: {e}")
