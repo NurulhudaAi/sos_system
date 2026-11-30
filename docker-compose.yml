@@ -18,7 +18,7 @@ services:
       - APP_ENV=${APP_ENV:-production}
       # [PROD] must listen on all interfaces so the pipeline container can reach it
       - MODEL_SERVER_HOST=0.0.0.0
-    # สำหรับเครื่อง Server ที่มี NVIDIA GPU ให้เปิดใช้ส่วน deploy ด้านล่างและตั้งค่า TORCH_INDEX_URL=https://download.pytorch.org/whl/cu121
+    # On servers with an NVIDIA GPU, uncomment the deploy block below and set TORCH_INDEX_URL=https://download.pytorch.org/whl/cu121
     # deploy:
     #   resources:
     #     reservations:
@@ -49,8 +49,8 @@ services:
       args:
         TORCH_INDEX_URL: ${TORCH_INDEX_URL:-https://download.pytorch.org/whl/cpu}
     container_name: sos-pipeline
-    # ค่าเริ่มต้นรันดึงกล้อง Active จาก MongoDB Atlas
-    # สามารถปรับเปลี่ยน command ได้ เช่น: ["python3", "main.py", "--source", "/app/videos/sample.mp4"]
+    # Default: load active cameras from MongoDB Atlas
+    # Override the command if needed, e.g.: ["python3", "main.py", "--source", "/app/videos/sample.mp4"]
     command: ["python3", "main.py", "--from-db"]
     depends_on:
       model-server:

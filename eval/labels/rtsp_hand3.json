@@ -6,7 +6,7 @@
       "event_type": "hand_sos",
       "start_sec": 4.0,
       "end_sec": 8.0,
-      "notes": "ทำท่ามือ SOS หน้ากล้อง RTSP"
+      "notes": "Performs the SOS hand signal in front of the RTSP camera"
     }
   ]
 }

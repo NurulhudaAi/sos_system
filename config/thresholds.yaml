@@ -85,7 +85,7 @@ hand_sos:
   fingers_closed_min_count: 2
   allow_fast_sos: false
   min_track_age_seconds: 0.8
-  # [FIX-FP] temporal persistence ลด false positive
+  # [FIX-FP] temporal persistence to reduce false positives
   fingers_closed_strict_ratio: 1.20
   fast_sos_min_hand_span: 0.055
   min_consec_sos_frames: 3
@@ -99,10 +99,10 @@ hand_sos:
 
 hands_over_head:
   min_kp_conf: 0.25
-  confirm_seconds: 3.5            # ท่าชูสองมือค้างเหนือศีรษะ >= 3.5 วินาที
-  waving_confirm_seconds: 3.2     # ถ้าโบกมือซ้าย-ขวาไปมาเหนือหัว ยืนยันใน 3.2 วิ
-  triangle_confirm_seconds: 3.5   # ท่าประกบมือเป็นรูปสามเหลี่ยมกางศอกเหนือหัว ยืนยันใน 3.5 วิ
-  grace_seconds: 1.5              # ทนต่อภาพเบลอชั่วขณะตอนโบกมือเร็วๆ
+  confirm_seconds: 3.5            # both hands held above the head for >= 3.5 s
+  waving_confirm_seconds: 3.2     # waving left-right above the head confirms in 3.2 s
+  triangle_confirm_seconds: 3.5   # hands joined in a triangle above the head, elbows out, confirms in 3.5 s
+  grace_seconds: 1.5              # tolerate brief motion blur while waving quickly
   cooldown_seconds: 30            # 30s cooldown
   margin_above_nose: 0.03
   triangle_wrist_max_sep_ratio: 0.40  # Option 1: triangle hands touching/close

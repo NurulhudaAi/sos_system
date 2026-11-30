@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """
 vlc_stream.py
-VLCStreamManager — แปลง RTSP / ไฟล์วิดีโอ เป็น HTTP stream
-ให้ OpenCV อ่านได้ผ่าน localhost (127.0.0.1)
+VLCStreamManager — converts an RTSP stream / video file into an HTTP stream
+that OpenCV can read via localhost (127.0.0.1).
 """
 import os
 import subprocess
@@ -19,7 +19,7 @@ logger = logging.getLogger(__name__)
 
 
 def _free_port(default: int, host: str = "127.0.0.1") -> int:
-    """หา port ที่ว่างอยู่บน interface ที่กำหนด"""
+    """Find a free port on the given interface."""
     with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
         try:
             s.bind((host, default))
@@ -31,10 +31,10 @@ def _free_port(default: int, host: str = "127.0.0.1") -> int:
 
 class VLCStreamManager:
     """
-    เปิด VLC ใน background เพื่อ transcode
+    Launch VLC in the background to transcode:
     - RTSP camera  → HTTP MJPEG stream (bound to 127.0.0.1 by default)
-    - ไฟล์วิดีโอ   → HTTP MJPEG stream
-    แล้วคืน URL ให้ OpenCV เปิดต่อ
+    - video file  → HTTP MJPEG stream
+    and return the URL for OpenCV to open.
     """
 
     def __init__(
@@ -93,7 +93,7 @@ class VLCStreamManager:
     # ─── Start / Stop ─────────────────────────────────────────────────────────
 
     def start(self, wait: float = 3.0) -> str:
-        """เริ่ม VLC แล้วคืน URL สำหรับ OpenCV"""
+        """Start VLC and return the URL for OpenCV."""
         cmd = self._build_cmd()
         safe_cmd_str = " ".join(mask_url(part) for part in cmd)
         logger.info(f"[VLC] Starting: {safe_cmd_str}")
@@ -112,7 +112,7 @@ class VLCStreamManager:
         except FileNotFoundError:
             self._close_log()
             raise RuntimeError(
-                "VLC ไม่ได้ติดตั้ง — ติดตั้งด้วย: brew install vlc (Mac) หรือ apt install vlc-bin (Linux)"
+                "VLC is not installed — install it with: brew install vlc (macOS) or apt install vlc-bin (Linux)"
             )
 
         time.sleep(wait)
@@ -126,7 +126,7 @@ class VLCStreamManager:
             except Exception:
                 pass
             raise RuntimeError(
-                f"VLC หยุดทำงานก่อนกำหนด (exit code {self._proc.returncode})\n"
+                f"VLC exited early (exit code {self._proc.returncode})\n"
                 f"Error: {error_msg[:500]}"
             )
 
@@ -143,7 +143,7 @@ class VLCStreamManager:
             self._log_fh = None
 
     def stop(self):
-        """หยุด VLC"""
+        """Stop VLC."""
         if self._proc and self._proc.poll() is None:
             self._proc.terminate()
             try:
@@ -158,7 +158,7 @@ class VLCStreamManager:
         return self._proc is not None and self._proc.poll() is None
 
     def restart(self) -> str:
-        """Restart VLC แล้วคืน URL ใหม่"""
+        """Restart VLC and return the new URL."""
         logger.warning("[VLC] Restarting...")
         self.stop()
         return self.start()
@@ -166,7 +166,7 @@ class VLCStreamManager:
     # ─── Health check ─────────────────────────────────────────────────────────
 
     def health_check(self) -> bool:
-        """เช็คว่า stream ยังตอบสนองอยู่ไหม"""
+        """Check whether the stream is still responding."""
         import urllib.request
         try:
             with urllib.request.urlopen(f"http://127.0.0.1:{self.port}/", timeout=3):

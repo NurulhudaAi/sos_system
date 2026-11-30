@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """
 scripts/test_7_videos_to_db.py
-ทดสอบนำผลการตรวจจับจากวิดีโอทดสอบทั้ง 7 กล้องเข้าสู่ฐานข้อมูล MongoDB Atlas (Collection: Incidents)
-พร้อมบันทึกภาพ Snapshot (Base64 + File Path), Meta Tags, พิกัด Bounding Box และระดับความรุนแรง
+Pushes detection results from all 7 test camera videos into MongoDB Atlas (collection: Incidents),
+saving snapshots (Base64 + file path), meta tags, bounding box coordinates, and severity.
 """
 
 import sys
@@ -24,7 +24,7 @@ def main():
     print(" [BENCHMARK] Test 7 Benchmark Videos -> MongoDB Atlas")
     print("=" * 78)
 
-    # 1. เช็กการเชื่อมต่อ DB
+    # 1. Check the DB connection
     db = database._get_db()
     col_name = database.INCIDENTS_COLLECTION
     print(f"[DB] Database: {database.MONGODB_DB_NAME} | Collection: {col_name}")
@@ -60,7 +60,7 @@ def main():
             bbox = ev.get("bbox", [0, 0, 0, 0])
             details = ev.get("details", "")
 
-            # กำหนด Severity
+            # Assign severity
             if "multi-modal" in lbl.lower():
                 sev = "Critical"
             elif det_type == "Fall":
@@ -68,7 +68,7 @@ def main():
             else:
                 sev = "Medium"
 
-            # อ่านและแปลงภาพ Snapshot เป็น Base64
+            # Read the snapshot image and encode it as Base64
             snap_rel = ev.get("snapshot", "")
             snap_path = ROOT / "eval" / "scan_after_tuning" / snap_rel
             raw_b64 = ""
@@ -122,7 +122,7 @@ def main():
             })
             print(f"   [SAVED] [{sev:8s}] {det_type:7s} | {lbl} | UUID: {ev_uuid[:8]}...")
 
-    # 3. สรุปผลการ Query จากฐานข้อมูลจริง
+    # 3. Summarize query results from the real database
     print("\n" + "=" * 78)
     print(" [SUMMARY] MongoDB Incident Verification Report")
     print("=" * 78)
@@ -136,7 +136,7 @@ def main():
     print("-" * 78)
 
     for i, r in enumerate(inserted_records, 1):
-        # Query สถานะจริงจาก DB
+        # Query the real status from the DB
         db_doc = db[col_name].find_one({"event_uuid": r["uuid"]})
         state = db_doc.get("state", "Open") if db_doc else "Unknown"
         print(f"{i:<4} | {r['zone']:<16} | {r['type']:<8} | {r['time']:<8.1f}s | {r['severity']:<9} | {state:<8} | {r['uuid'][:10]}...")

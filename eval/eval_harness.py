@@ -2,38 +2,38 @@
 """
 eval/eval_object_harness.py
 
-ประเมิน precision/recall/F1 ของ ObjectGuardian (object_left / object_theft)
-เทียบกับ ground-truth labels ใน eval/labels/object_*.json
+Evaluates ObjectGuardian precision/recall/F1 (object_left / object_theft)
+against the ground-truth labels in eval/labels/object_*.json
 
-วิธีรัน:
+Usage:
     python3 eval/eval_object_harness.py \
         --videos-dir eval/videos \
         --labels-dir eval/labels \
         --detector-url http://127.0.0.1:8000 \
         --out-dir eval/report_object
 
-Label schema (ต่อวิดีโอ 1 ไฟล์):
+Label schema (one per video file):
 {
   "video": "object_left_1.mp4",
-  "location": "ห้องสมุด",
+  "location": "Library",
   "events": [
     {
       "event_type": "object_left",
       "start_sec": 12.0,
       "end_sec": 45.0,
       "object_class": "backpack",
-      "notes": "เจ้าของวางกระเป๋าไว้แล้วเดินออกจากกล้อง ไม่กลับมา"
+      "notes": "Owner puts the bag down, walks out of view, and does not return"
     },
     {
       "event_type": "object_theft",
       "start_sec": 45.0,
       "end_sec": 48.0,
       "object_class": "backpack",
-      "notes": "คนอื่นหยิบกระเป๋าไปหลังถูกทิ้งไว้"
+      "notes": "Someone else picks up the bag after it was left behind"
     }
   ]
 }
-ถ้าวิดีโอเป็น hard-negative (ไม่มี event จริง) ให้ใส่ "events": []
+For hard-negative videos (no real events) use "events": []
 """
 import argparse
 import csv
@@ -45,13 +45,13 @@ import cv2
 import requests
 import yaml
 
-# ── เอา ObjectGuardian v2 มาใช้ตรง ๆ (ไม่ import main.py เพราะมี init_env side effect) ──
+# ── Use ObjectGuardian v2 directly (do not import main.py: it has init_env side effects) ──
 import sys; sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from detectors.object_guardian import ObjectGuardian
 
 
 class SimpleTracker:
-    """คัดลอกจาก main.py — IoU-based คนธรรมดา ให้ track_id คงที่ข้ามเฟรม"""
+    """Copied from main.py — simple IoU-based tracker that keeps track_id stable across frames."""
     def __init__(self):
         self.next_id = 0
         self.tracks = {}
@@ -179,8 +179,8 @@ def evaluate_video(video_path: Path, label: dict, detector_url: str,
 
 
 def match_predictions(predictions, gt_events, tolerance_sec=5.0):
-    """Greedy matching: ตรง event_type + อยู่ในช่วง [start-tol, end+tol]
-    (ถ้า label มี object_class ให้ match class ด้วย ไม่งั้นข้าม class check)"""
+    """Greedy matching: same event_type + inside [start-tol, end+tol]
+    (if the label has object_class, the class must match too; otherwise the class check is skipped)"""
     gt_used = [False] * len(gt_events)
     for pred in predictions:
         for i, gt in enumerate(gt_events):
@@ -189,7 +189,7 @@ def match_predictions(predictions, gt_events, tolerance_sec=5.0):
             if gt["event_type"] != pred["event_type"]:
                 continue
             if gt.get("object_class") and pred.get("object_class"):
-                # class_name จาก YOLO เป็น class_id string — เทียบแบบ loose ได้แค่ non-empty
+                # class_name from YOLO is a class_id string — loose comparison only checks it is non-empty
                 pass
             lo = gt["start_sec"] - tolerance_sec
             hi = gt["end_sec"] + tolerance_sec

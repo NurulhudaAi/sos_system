@@ -244,19 +244,19 @@ class MJPEGHandler(http.server.BaseHTTPRequestHandler):
 
   <div class="card-grid">
     <div class="card">
-      <h3>📋 วิธีทดสอบสัญญาณขอความช่วยเหลือ (SOS Testing)</h3>
+      <h3>📋 How to test SOS signals</h3>
       <ul>
-        <li><strong>Gesture SOS (Hand Signal):</strong> 3 จังหวะหน้ากล้อง (1. แบมือ &rarr; 2. พับนิ้วโป้ง &rarr; 3. กำหมัดทับนิ้วโป้ง)</li>
-        <li><strong>Gesture SOS (Option 1):</strong> สองมือประกบเป็นสามเหลี่ยมเหนือศีรษะค้างไว้ 7–10 วิ (Cooldown 30s)</li>
-        <li><strong>Gesture SOS (Option 2):</strong> ชูสองมือขึ้นเหนือหัวเป็นรูปตัว V ค้างไว้ 7–10 วิ (Cooldown 30s)</li>
-        <li><strong>Fall Detection:</strong> นอนราบบนพื้น (4s ยืนยันล้ม &rarr; รอ 5s ฟื้นตัว &rarr; ส่งแจ้งเตือนที่ 10s)</li>
-        <li><strong>Auto-Recovery:</strong> เมื่อลุกขึ้นยืน ระบบจะตรวจจับและบันทึกว่าฟื้นตัวแล้วทันที</li>
+        <li><strong>Gesture SOS (Hand Signal):</strong> 3 steps in front of the camera (1. open palm &rarr; 2. tuck thumb &rarr; 3. fold fingers over thumb)</li>
+        <li><strong>Gesture SOS (Option 1):</strong> join both hands in a triangle above the head and hold for 7–10 s (cooldown 30 s)</li>
+        <li><strong>Gesture SOS (Option 2):</strong> raise both hands above the head in a V shape and hold for 7–10 s (cooldown 30 s)</li>
+        <li><strong>Fall Detection:</strong> lie flat on the floor (4 s to confirm the fall &rarr; 5 s recovery wait &rarr; alert sent at 10 s)</li>
+        <li><strong>Auto-Recovery:</strong> when the person stands up, the system detects and records the recovery immediately</li>
       </ul>
     </div>
     <div class="card">
-      <h3>🔔 ประวัติการแจ้งเตือนล่าสุด (Recent Events)</h3>
+      <h3>🔔 Recent Events</h3>
       <div id="alerts">
-        {"".join(f'<div class="alert-item">⏱ {a["time"]} — <strong>{a["type"]}</strong>: {a["label"]}</div>' for a in recent_alerts) if recent_alerts else '<p style="color:#64748b;font-size:14px;">ยังไม่มีเหตุการณ์แจ้งเตือน</p>'}
+        {"".join(f'<div class="alert-item">⏱ {a["time"]} — <strong>{a["type"]}</strong>: {a["label"]}</div>' for a in recent_alerts) if recent_alerts else '<p style="color:#64748b;font-size:14px;">No alerts yet</p>'}
       </div>
     </div>
   </div>

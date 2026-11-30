@@ -43,7 +43,7 @@ try:
     from dotenv import load_dotenv
     load_dotenv(ROOT / ".env")
 except ImportError:
-    print("⚠️  ไม่มี python-dotenv ติดตั้ง — .env จะไม่ถูกโหลด (pip install python-dotenv)")
+    print("WARNING: python-dotenv is not installed — .env will not be loaded (pip install python-dotenv)")
 
 from stream_reader import LatestFrameReader
 from security import mask_url  # hide user:password in stream URLs before logging/saving
@@ -402,6 +402,6 @@ if __name__ == "__main__":
     parser.add_argument("--max-minutes", "-m", type=int, default=60, help="Maximum recording duration in minutes")
     args = parser.parse_args()
     if not args.source:
-        parser.error("ต้องระบุ --source หรือตั้ง DORM_RTSP_URL / RTSP_URL ใน .env")
+        parser.error("--source is required, or set DORM_RTSP_URL / RTSP_URL in .env")
 
     start_recorder(source=args.source, port=args.port, max_minutes=args.max_minutes)
