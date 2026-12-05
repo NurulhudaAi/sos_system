@@ -1,3 +1,14 @@
+# Hand SOS: Phone Held at Chest — 2026-12-05
+
+| Severity | File(s) | Change |
+|---|---|---|
+| **Medium** | `detectors/hand_sos_detector.py`, `config/thresholds.yaml` | A person looking at a phone held at chest height passed the elevation gate (wrist above the elbow, inside the chest band) and their grip ran through the 3 steps, raising Hand SOS (eval_videos rtsp5 ~140 s). A hand is now only checked when its forearm points up: `(elbow_y - wrist_y) / forearm_length >= hand_sos.forearm_min_rise_ratio` (0.3). The gate is skipped when the elbow is not seen or the forearm is shorter than `forearm_min_len_px`. |
+| Tests | `tests/test_hand_sos_phone_gate.py` | Phone at chest rejected; raised hand, unseen elbow and gate-off still accepted. 143 tests total. |
+
+Threshold sweep (0 / 0.3 / 0.5 / 0.7): 0.3 and 0.5 remove the rtsp5 false alarm with no other change on eval_videos or the CCTV benchmark (Hand SOS 7 TP / 3 FP / 1 FN unchanged); 0.7 delays a real Signal for Help in D1-Carpark out of its window, so 0.3 keeps the most margin. New baseline: hand_sos 1 TP / 1 FN / 0 FP.
+
+---
+
 # Evaluation & Regression Suite — 2026-11-30
 
 | Area | File(s) | Change |

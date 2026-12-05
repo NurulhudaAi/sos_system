@@ -88,6 +88,8 @@ hand_sos:
   elevation_torso_ratio: 0.55
   wrist_crop_enabled: true
   elevation_margin_norm: 0.05
+  forearm_min_rise_ratio: 0.3     # forearm must point up (sine of angle above horizontal); rejects phone held at chest. 0.7 starts losing real signals
+  forearm_min_len_px: 15         # shorter forearms are too noisy to measure; gate skipped
   wrist_crop_padding: 1.35
   min_crop_size: 48
 

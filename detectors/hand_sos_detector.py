@@ -45,6 +45,12 @@ class HandSOSDetector:
         self._elevation_torso_ratio = cfg.get("elevation_torso_ratio", 0.55)  # upper 55% of torso (chest/shoulder level)
         self._wrist_crop_enabled = cfg.get("wrist_crop_enabled", True)
         self._elevation_margin_norm = cfg.get("elevation_margin_norm", 0.05)
+        # Forearm must point upwards: (elbow_y - wrist_y) / forearm_length, i.e. the sine of the
+        # forearm angle above horizontal. A hand held up to the camera for Signal for Help has a
+        # steep forearm; a hand holding a phone at chest height has a near-horizontal one.
+        # 0 keeps the old "wrist at or above the elbow" rule.
+        self._forearm_min_rise = float(cfg.get("forearm_min_rise_ratio", 0.0))
+        self._forearm_min_len_px = float(cfg.get("forearm_min_len_px", 15.0))
         self._wrist_crop_padding = cfg.get("wrist_crop_padding", 1.35)
         self._min_crop_size = cfg.get("min_crop_size", 48)  # adaptive down to 48px for distant hands
         self._min_kp_conf = cfg.get("min_kp_conf", 0.25)
@@ -402,6 +408,20 @@ class HandSOSDetector:
             return list(self._results.hand_landmarks)
         return []
 
+    def _forearm_raised(self, wx, wy, ex, ey, ec) -> bool:
+        """True unless a confidently seen forearm is flatter than forearm_min_rise_ratio.
+
+        Unknown geometry (elbow not seen, forearm too short to measure) passes, so this
+        gate only removes hands it can actually see are held low, such as a phone at chest
+        height.
+        """
+        if self._forearm_min_rise <= 0.0 or ec < self._min_kp_conf:
+            return True
+        forearm = ((wx - ex) ** 2 + (wy - ey) ** 2) ** 0.5
+        if forearm < self._forearm_min_len_px:
+            return True
+        return (ey - wy) / forearm >= self._forearm_min_rise
+
     def get_elevated_wrist_boxes(self, kps, h: int, w: int):
         """Find elevated wrist bounding boxes using YOLO pose keypoints.
 
@@ -526,6 +546,9 @@ class HandSOSDetector:
                             is_elevated = True
 
             if not is_elevated:
+                continue
+
+            if self._elevation_gate_enabled and not self._forearm_raised(wx, wy, ex, ey, ec):
                 continue
 
             # Calculate crop size and center around hand
