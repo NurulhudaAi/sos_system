@@ -25,12 +25,12 @@
     "hand_sos": {
       "tp": 1,
       "fn": 1,
-      "fp": 1,
+      "fp": 0,
       "duplicates": 0,
       "ignored": 1,
-      "precision": 0.5,
+      "precision": 1.0,
       "recall": 0.5,
-      "false_alarms_per_hour": 2.9
+      "false_alarms_per_hour": 0.0
     },
     "pose_sos": {
       "tp": 3,
@@ -151,7 +151,7 @@
       "hand_sos": {
         "tp": 0,
         "fn": 1,
-        "fp": 1,
+        "fp": 0,
         "duplicates": 0,
         "ignored": 0,
         "hits": [
@@ -162,9 +162,7 @@
             "notes": "Raised hand closing into a fist (Signal for Help)."
           }
         ],
-        "fp_times": [
-          140.07
-        ]
+        "fp_times": []
       },
       "pose_sos": {
         "tp": 1,
