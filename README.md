@@ -16,6 +16,7 @@ Real-time detection of emergencies and abnormal behaviour from CCTV cameras (RTS
 9. [Configuration](#9-configuration)
 10. [Known Issues & Bottlenecks](#10-known-issues--bottlenecks)
 11. [Contributing](#11-contributing)
+12. [License](#12-license)
 
 ---
 
@@ -146,7 +147,8 @@ sos_system/
 ├── docker-compose.yml           # Services: model-server + pipeline
 ├── .env.example                 # Environment variable template
 ├── CHANGES.md                   # Change log
-└── CONTRIBUTING.md              # Branch, commit, and language conventions
+├── CONTRIBUTING.md              # Branch, commit, and language conventions
+└── LICENSE                      # MIT License
 ```
 
 ---
@@ -284,3 +286,9 @@ Production checklist:
 ## 11. Contributing
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) for branch naming, commit message format, and the English-only rule for code, comments, docs, and Git history.
+
+---
+
+## 12. License
+
+Released under the [MIT License](LICENSE).
