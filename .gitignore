@@ -41,6 +41,9 @@ eval/scan_zero_config_kinematics/
 *.avi
 *.mkv
 
+# Training data: frames of people from CCTV (never commit)
+dataset/
+
 # Model files
 models/*.pt
 models/*.onnx

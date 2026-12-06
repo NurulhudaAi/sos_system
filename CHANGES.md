@@ -3,9 +3,24 @@
 | Severity | File(s) | Change |
 |---|---|---|
 | **Medium** | `detectors/hand_sos_detector.py`, `config/thresholds.yaml` | A person looking at a phone held at chest height passed the elevation gate (wrist above the elbow, inside the chest band) and their grip ran through the 3 steps, raising Hand SOS (eval_videos rtsp5 ~140 s). A hand is now only checked when its forearm points up: `(elbow_y - wrist_y) / forearm_length >= hand_sos.forearm_min_rise_ratio` (0.3). The gate is skipped when the elbow is not seen or the forearm is shorter than `forearm_min_len_px`. |
-| Tests | `tests/test_hand_sos_phone_gate.py` | Phone at chest rejected; raised hand, unseen elbow and gate-off still accepted. 143 tests total. |
+| Tests | `tests/test_hand_sos_phone_gate.py` | Phone at chest rejected; raised hand, unseen elbow and gate-off still accepted. 151 tests total. |
 
 Threshold sweep (0 / 0.3 / 0.5 / 0.7): 0.3 and 0.5 remove the rtsp5 false alarm with no other change on eval_videos or the CCTV benchmark (Hand SOS 7 TP / 3 FP / 1 FN unchanged); 0.7 delays a real Signal for Help in D1-Carpark out of its window, so 0.3 keeps the most margin. New baseline: hand_sos 1 TP / 1 FN / 0 FP.
+
+---
+
+# FallGuard Training Data Tooling — 2026-12-01
+
+| Area | File(s) | Change |
+|---|---|---|
+| Data | `scripts/fallguard_data.py` | `export` samples frames from training footage and pre-labels every person (COCO Keypoints for CVAT / Label Studio). Pre-labels merge the normal pose pass, FallGuard's posture and pose passes on the frame rotated 90/270 degrees; people found only on a rotated frame are flagged `check_first` and default to `laying`. `build` converts the corrected labels into a YOLO-pose dataset split by video. Both refuse evaluation-set videos (`eval/labels/**` and the CCTV benchmark). |
+| Docs | `docs/annotation_guide.md` | What footage to collect, how to correct labels, build, train and verify with the regression suite. |
+| Repo | `.gitignore` | `dataset/` is ignored (frames of people). |
+| Tests | `tests/test_fallguard_data.py` | 8 tests: rotation mapping against `cv2.rotate`, merging, COCO to YOLO-pose, split by video, leakage guard. |
+
+Why: the person lying head-first towards the camera in rtsp9 (~54-64 s) is not detected by the pose model or FallGuard at any resolution (640-1280, conf 0.10), so `prepare_and_train_fallguard.py prepare`, which auto-labels with the pose model, can never add them to the training set. On rtsp9 the rotated passes pre-label that person correctly at 56, 58 and 60 s; the other 12 rotation-only boxes were wrong (window, plant, groups), so rotation is used for pre-labelling, not live detection.
+
+Note: `DEFAULT_FALL_WINDOWS` in `prepare_and_train_fallguard.py` lists three CCTV benchmark videos as training data. If the current FallGuard weights were trained on them, the old benchmark measured on training data.
 
 ---
 
