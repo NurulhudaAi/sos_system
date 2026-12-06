@@ -40,6 +40,20 @@ The system monitors areas 24/7 through CCTV. It turns RTSP or file-based video s
 | **3. Hands Over Head (Pose SOS)** | Both hands held above the head | YOLO pose keypoints check that both wrists stay above the head/shoulders for `hands_over_head.confirm_seconds` (works on wide-angle, long-range cameras where fingers are not visible) |
 | **4. Object Guardian** | Left-behind objects and theft | Binds an owner via wrist keypoints / bbox containment. Alerts when the owner stays away too long, or when the object disappears while someone else is nearby |
 
+### Incident Snapshot Examples
+
+Staged incident snapshots captured from live 4MP RTSP CCTV streams (faces blurred for privacy; uninvolved bystanders are left unboxed):
+
+| Fall Detection (Lift Lobby) | Fall Detection (Stairwell Landing) |
+| :---: | :---: |
+| ![Fall detection snapshot in lift lobby](docs/assets/snapshot_fall_lobby.jpg) | ![Long-range fall detection snapshot on stairwell landing](docs/assets/snapshot_fall_stairwell.jpg) |
+| Supine fall confirmed after the ground-time window (`FALL [tid=2] 5deg down=10.0s`). | Long-range stairwell collapse isolated from corridor pedestrians (`FALL [tid=0] 22deg down=10.0s`). |
+
+| Silent Hand SOS (Signal for Help) | Hands Over Head (Pose SOS) |
+| :---: | :---: |
+| ![Silent Hand SOS detection snapshot](docs/assets/snapshot_hand_sos.jpg) | ![Hands Over Head Pose SOS detection snapshot](docs/assets/snapshot_pose_sos.jpg) |
+| 3-step *Signal for Help* tracked via wrist crop while seated bystanders are ignored (`HAND SOS [tid=0]`). | Wide-angle overhead V-gesture held for 3.3 s on a high-mounted camera (`GESTURE SOS [tid=7]`). |
+
 ---
 
 ## 3. System Architecture
@@ -122,7 +136,7 @@ sos_system/
 │   └── thresholds.yaml          # Sensitivity / timing / model settings for every detector
 │
 ├── models/                      # Model weights (*.pt are git-ignored; see Getting Started)
-├── docs/                        # Annotation and FallGuard training guides
+├── docs/                        # Guides and README snapshot assets (docs/assets/)
 ├── scripts/                     # Operational scripts (dataset recording, training, DB sync)
 ├── eval/                        # Evaluation harnesses, labels, and benchmark reports
 ├── tests/                       # Unit tests (no models, DB, or network required)
