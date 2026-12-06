@@ -629,7 +629,7 @@
           "track_id": 3,
           "confidence": 0.9,
           "person_confidence": 0.88,
-          "snapshot": "/Users/developer/Library/Mobile Documents/com~apple~CloudDocs/Documents/Documents/sos_system/eval/accuracy_audit_20261126/snapshots/C1-FL1-Lift/hand_sos_tid3_14s.jpg"
+          "snapshot": "eval/accuracy_audit_20261126/snapshots/C1-FL1-Lift/hand_sos_tid3_14s.jpg"
         },
         {
           "video": "C1-FL1-Lift.avi",
@@ -640,7 +640,7 @@
           "track_id": 0,
           "confidence": 0.91,
           "person_confidence": 0.91,
-          "snapshot": "/Users/developer/Library/Mobile Documents/com~apple~CloudDocs/Documents/Documents/sos_system/eval/accuracy_audit_20261126/snapshots/C1-FL1-Lift/hand_sos_tid0_36s.jpg"
+          "snapshot": "eval/accuracy_audit_20261126/snapshots/C1-FL1-Lift/hand_sos_tid0_36s.jpg"
         },
         {
           "video": "C1-FL1-Lift.avi",
@@ -651,7 +651,7 @@
           "track_id": 3,
           "confidence": 0.9,
           "person_confidence": 0.87,
-          "snapshot": "/Users/developer/Library/Mobile Documents/com~apple~CloudDocs/Documents/Documents/sos_system/eval/accuracy_audit_20261126/snapshots/C1-FL1-Lift/hand_sos_tid3_44s.jpg"
+          "snapshot": "eval/accuracy_audit_20261126/snapshots/C1-FL1-Lift/hand_sos_tid3_44s.jpg"
         },
         {
           "video": "C1-FL1-Lift.avi",
@@ -662,7 +662,7 @@
           "track_id": 3,
           "confidence": 0.9,
           "person_confidence": 0.81,
-          "snapshot": "/Users/developer/Library/Mobile Documents/com~apple~CloudDocs/Documents/Documents/sos_system/eval/accuracy_audit_20261126/snapshots/C1-FL1-Lift/hand_sos_tid3_75s.jpg"
+          "snapshot": "eval/accuracy_audit_20261126/snapshots/C1-FL1-Lift/hand_sos_tid3_75s.jpg"
         },
         {
           "video": "C1-FL1-Lift.avi",
@@ -673,7 +673,7 @@
           "track_id": 0,
           "confidence": 0.92,
           "person_confidence": 0.92,
-          "snapshot": "/Users/developer/Library/Mobile Documents/com~apple~CloudDocs/Documents/Documents/sos_system/eval/accuracy_audit_20261126/snapshots/C1-FL1-Lift/hand_sos_tid0_79s.jpg"
+          "snapshot": "eval/accuracy_audit_20261126/snapshots/C1-FL1-Lift/hand_sos_tid0_79s.jpg"
         },
         {
           "video": "C1-FL1-Lift.avi",
@@ -684,7 +684,7 @@
           "track_id": 0,
           "confidence": 0.9,
           "person_confidence": 0.9,
-          "snapshot": "/Users/developer/Library/Mobile Documents/com~apple~CloudDocs/Documents/Documents/sos_system/eval/accuracy_audit_20261126/snapshots/C1-FL1-Lift/hand_sos_tid0_109s.jpg"
+          "snapshot": "eval/accuracy_audit_20261126/snapshots/C1-FL1-Lift/hand_sos_tid0_109s.jpg"
         },
         {
           "video": "C1-FL1-Lift.avi",
@@ -695,7 +695,7 @@
           "track_id": 2,
           "confidence": 0.9,
           "person_confidence": 0.88,
-          "snapshot": "/Users/developer/Library/Mobile Documents/com~apple~CloudDocs/Documents/Documents/sos_system/eval/accuracy_audit_20261126/snapshots/C1-FL1-Lift/hand_sos_tid2_115s.jpg"
+          "snapshot": "eval/accuracy_audit_20261126/snapshots/C1-FL1-Lift/hand_sos_tid2_115s.jpg"
         },
         {
           "video": "C1-FL1-Lift.avi",
@@ -706,7 +706,7 @@
           "track_id": 0,
           "confidence": 0.83,
           "person_confidence": 0.9,
-          "snapshot": "/Users/developer/Library/Mobile Documents/com~apple~CloudDocs/Documents/Documents/sos_system/eval/accuracy_audit_20261126/snapshots/C1-FL1-Lift/fall_tid0_137s.jpg"
+          "snapshot": "eval/accuracy_audit_20261126/snapshots/C1-FL1-Lift/fall_tid0_137s.jpg"
         },
         {
           "video": "C1-FL1-Lift.avi",
@@ -717,7 +717,7 @@
           "track_id": 2,
           "confidence": 0.9,
           "person_confidence": 0.88,
-          "snapshot": "/Users/developer/Library/Mobile Documents/com~apple~CloudDocs/Documents/Documents/sos_system/eval/accuracy_audit_20261126/snapshots/C1-FL1-Lift/hand_sos_tid2_167s.jpg"
+          "snapshot": "eval/accuracy_audit_20261126/snapshots/C1-FL1-Lift/hand_sos_tid2_167s.jpg"
         },
         {
           "video": "C1-FL1-Lift.avi",
@@ -728,7 +728,7 @@
           "track_id": 13,
           "confidence": 0.91,
           "person_confidence": 0.91,
-          "snapshot": "/Users/developer/Library/Mobile Documents/com~apple~CloudDocs/Documents/Documents/sos_system/eval/accuracy_audit_20261126/snapshots/C1-FL1-Lift/hand_sos_tid13_230s.jpg"
+          "snapshot": "eval/accuracy_audit_20261126/snapshots/C1-FL1-Lift/hand_sos_tid13_230s.jpg"
         },
         {
           "video": "C1-FL1-Lift.avi",
@@ -739,7 +739,7 @@
           "track_id": 12,
           "confidence": 0.92,
           "person_confidence": 0.92,
-          "snapshot": "/Users/developer/Library/Mobile Documents/com~apple~CloudDocs/Documents/Documents/sos_system/eval/accuracy_audit_20261126/snapshots/C1-FL1-Lift/hand_sos_tid12_234s.jpg"
+          "snapshot": "eval/accuracy_audit_20261126/snapshots/C1-FL1-Lift/hand_sos_tid12_234s.jpg"
         },
         {
           "video": "C1-FL1-Lift.avi",
@@ -750,7 +750,7 @@
           "track_id": 7,
           "confidence": 0.91,
           "person_confidence": 0.91,
-          "snapshot": "/Users/developer/Library/Mobile Documents/com~apple~CloudDocs/Documents/Documents/sos_system/eval/accuracy_audit_20261126/snapshots/C1-FL1-Lift/hand_sos_tid7_240s.jpg"
+          "snapshot": "eval/accuracy_audit_20261126/snapshots/C1-FL1-Lift/hand_sos_tid7_240s.jpg"
         },
         {
           "video": "C1-FL1-Lift.avi",
@@ -761,7 +761,7 @@
           "track_id": 13,
           "confidence": 0.84,
           "person_confidence": 0.93,
-          "snapshot": "/Users/developer/Library/Mobile Documents/com~apple~CloudDocs/Documents/Documents/sos_system/eval/accuracy_audit_20261126/snapshots/C1-FL1-Lift/fall_tid13_257s.jpg"
+          "snapshot": "eval/accuracy_audit_20261126/snapshots/C1-FL1-Lift/fall_tid13_257s.jpg"
         },
         {
           "video": "C1-FL1-Lift.avi",
@@ -772,7 +772,7 @@
           "track_id": 7,
           "confidence": 0.93,
           "person_confidence": 0.93,
-          "snapshot": "/Users/developer/Library/Mobile Documents/com~apple~CloudDocs/Documents/Documents/sos_system/eval/accuracy_audit_20261126/snapshots/C1-FL1-Lift/hand_sos_tid7_272s.jpg"
+          "snapshot": "eval/accuracy_audit_20261126/snapshots/C1-FL1-Lift/hand_sos_tid7_272s.jpg"
         },
         {
           "video": "C1-FL1-Lift.avi",
@@ -783,7 +783,7 @@
           "track_id": 0,
           "confidence": 0.83,
           "person_confidence": 0.6,
-          "snapshot": "/Users/developer/Library/Mobile Documents/com~apple~CloudDocs/Documents/Documents/sos_system/eval/accuracy_audit_20261126/snapshots/C1-FL1-Lift/fall_tid0_287s.jpg"
+          "snapshot": "eval/accuracy_audit_20261126/snapshots/C1-FL1-Lift/fall_tid0_287s.jpg"
         },
         {
           "video": "C1-FL1-Lift.avi",
@@ -794,7 +794,7 @@
           "track_id": 2,
           "confidence": 0.93,
           "person_confidence": 0.9,
-          "snapshot": "/Users/developer/Library/Mobile Documents/com~apple~CloudDocs/Documents/Documents/sos_system/eval/accuracy_audit_20261126/snapshots/C1-FL1-Lift/fall_tid2_320s.jpg"
+          "snapshot": "eval/accuracy_audit_20261126/snapshots/C1-FL1-Lift/fall_tid2_320s.jpg"
         },
         {
           "video": "C1-FL1-Lift.avi",
@@ -805,7 +805,7 @@
           "track_id": 12,
           "confidence": 0.88,
           "person_confidence": 0.89,
-          "snapshot": "/Users/developer/Library/Mobile Documents/com~apple~CloudDocs/Documents/Documents/sos_system/eval/accuracy_audit_20261126/snapshots/C1-FL1-Lift/fall_tid12_324s.jpg"
+          "snapshot": "eval/accuracy_audit_20261126/snapshots/C1-FL1-Lift/fall_tid12_324s.jpg"
         },
         {
           "video": "C1-FL1-Lift.avi",
@@ -816,7 +816,7 @@
           "track_id": 13,
           "confidence": 0.84,
           "person_confidence": 0.9,
-          "snapshot": "/Users/developer/Library/Mobile Documents/com~apple~CloudDocs/Documents/Documents/sos_system/eval/accuracy_audit_20261126/snapshots/C1-FL1-Lift/fall_tid13_337s.jpg"
+          "snapshot": "eval/accuracy_audit_20261126/snapshots/C1-FL1-Lift/fall_tid13_337s.jpg"
         },
         {
           "video": "C1-FL1-Lift.avi",
@@ -827,7 +827,7 @@
           "track_id": 2,
           "confidence": 0.9,
           "person_confidence": 0.9,
-          "snapshot": "/Users/developer/Library/Mobile Documents/com~apple~CloudDocs/Documents/Documents/sos_system/eval/accuracy_audit_20261126/snapshots/C1-FL1-Lift/hand_sos_tid2_360s.jpg"
+          "snapshot": "eval/accuracy_audit_20261126/snapshots/C1-FL1-Lift/hand_sos_tid2_360s.jpg"
         },
         {
           "video": "C1-FL1-Lift.avi",
@@ -838,7 +838,7 @@
           "track_id": 2,
           "confidence": 0.9,
           "person_confidence": 0.9,
-          "snapshot": "/Users/developer/Library/Mobile Documents/com~apple~CloudDocs/Documents/Documents/sos_system/eval/accuracy_audit_20261126/snapshots/C1-FL1-Lift/hand_sos_tid2_391s.jpg"
+          "snapshot": "eval/accuracy_audit_20261126/snapshots/C1-FL1-Lift/hand_sos_tid2_391s.jpg"
         }
       ],
       "stage1_falls": [
@@ -909,7 +909,7 @@
           "track_id": 0,
           "confidence": 0.92,
           "person_confidence": 0.92,
-          "snapshot": "/Users/developer/Library/Mobile Documents/com~apple~CloudDocs/Documents/Documents/sos_system/eval/accuracy_audit_20261126/snapshots/D1-1st-Floor/hand_sos_tid0_32s.jpg"
+          "snapshot": "eval/accuracy_audit_20261126/snapshots/D1-1st-Floor/hand_sos_tid0_32s.jpg"
         },
         {
           "video": "D1-1st-Floor.mp4",
@@ -920,7 +920,7 @@
           "track_id": 15,
           "confidence": 0.94,
           "person_confidence": 0.81,
-          "snapshot": "/Users/developer/Library/Mobile Documents/com~apple~CloudDocs/Documents/Documents/sos_system/eval/accuracy_audit_20261126/snapshots/D1-1st-Floor/fall_tid15_47s.jpg"
+          "snapshot": "eval/accuracy_audit_20261126/snapshots/D1-1st-Floor/fall_tid15_47s.jpg"
         },
         {
           "video": "D1-1st-Floor.mp4",
@@ -931,7 +931,7 @@
           "track_id": 0,
           "confidence": 0.99,
           "person_confidence": 0.92,
-          "snapshot": "/Users/developer/Library/Mobile Documents/com~apple~CloudDocs/Documents/Documents/sos_system/eval/accuracy_audit_20261126/snapshots/D1-1st-Floor/fall_tid0_48s.jpg"
+          "snapshot": "eval/accuracy_audit_20261126/snapshots/D1-1st-Floor/fall_tid0_48s.jpg"
         }
       ],
       "stage1_falls": [
@@ -967,7 +967,7 @@
           "track_id": 0,
           "confidence": 0.9,
           "person_confidence": 0.77,
-          "snapshot": "/Users/developer/Library/Mobile Documents/com~apple~CloudDocs/Documents/Documents/sos_system/eval/accuracy_audit_20261126/snapshots/D1-Carpark/hand_sos_tid0_103s.jpg"
+          "snapshot": "eval/accuracy_audit_20261126/snapshots/D1-Carpark/hand_sos_tid0_103s.jpg"
         },
         {
           "video": "D1-Carpark.mp4",
@@ -978,7 +978,7 @@
           "track_id": 23,
           "confidence": 0.9,
           "person_confidence": 0.81,
-          "snapshot": "/Users/developer/Library/Mobile Documents/com~apple~CloudDocs/Documents/Documents/sos_system/eval/accuracy_audit_20261126/snapshots/D1-Carpark/hand_sos_tid23_172s.jpg"
+          "snapshot": "eval/accuracy_audit_20261126/snapshots/D1-Carpark/hand_sos_tid23_172s.jpg"
         },
         {
           "video": "D1-Carpark.mp4",
@@ -989,7 +989,7 @@
           "track_id": 54,
           "confidence": 0.9,
           "person_confidence": 0.85,
-          "snapshot": "/Users/developer/Library/Mobile Documents/com~apple~CloudDocs/Documents/Documents/sos_system/eval/accuracy_audit_20261126/snapshots/D1-Carpark/hand_sos_tid54_238s.jpg"
+          "snapshot": "eval/accuracy_audit_20261126/snapshots/D1-Carpark/hand_sos_tid54_238s.jpg"
         },
         {
           "video": "D1-Carpark.mp4",
@@ -1000,7 +1000,7 @@
           "track_id": 25,
           "confidence": 0.83,
           "person_confidence": 0.76,
-          "snapshot": "/Users/developer/Library/Mobile Documents/com~apple~CloudDocs/Documents/Documents/sos_system/eval/accuracy_audit_20261126/snapshots/D1-Carpark/fall_tid25_276s.jpg"
+          "snapshot": "eval/accuracy_audit_20261126/snapshots/D1-Carpark/fall_tid25_276s.jpg"
         },
         {
           "video": "D1-Carpark.mp4",
@@ -1011,7 +1011,7 @@
           "track_id": 54,
           "confidence": 0.9,
           "person_confidence": 0.8,
-          "snapshot": "/Users/developer/Library/Mobile Documents/com~apple~CloudDocs/Documents/Documents/sos_system/eval/accuracy_audit_20261126/snapshots/D1-Carpark/hand_sos_tid54_338s.jpg"
+          "snapshot": "eval/accuracy_audit_20261126/snapshots/D1-Carpark/hand_sos_tid54_338s.jpg"
         },
         {
           "video": "D1-Carpark.mp4",
@@ -1022,7 +1022,7 @@
           "track_id": 94,
           "confidence": 0.9,
           "person_confidence": 0.86,
-          "snapshot": "/Users/developer/Library/Mobile Documents/com~apple~CloudDocs/Documents/Documents/sos_system/eval/accuracy_audit_20261126/snapshots/D1-Carpark/hand_sos_tid94_378s.jpg"
+          "snapshot": "eval/accuracy_audit_20261126/snapshots/D1-Carpark/hand_sos_tid94_378s.jpg"
         },
         {
           "video": "D1-Carpark.mp4",
@@ -1033,7 +1033,7 @@
           "track_id": 54,
           "confidence": 0.9,
           "person_confidence": 0.82,
-          "snapshot": "/Users/developer/Library/Mobile Documents/com~apple~CloudDocs/Documents/Documents/sos_system/eval/accuracy_audit_20261126/snapshots/D1-Carpark/hand_sos_tid54_392s.jpg"
+          "snapshot": "eval/accuracy_audit_20261126/snapshots/D1-Carpark/hand_sos_tid54_392s.jpg"
         },
         {
           "video": "D1-Carpark.mp4",
@@ -1044,7 +1044,7 @@
           "track_id": 109,
           "confidence": 0.9,
           "person_confidence": 0.87,
-          "snapshot": "/Users/developer/Library/Mobile Documents/com~apple~CloudDocs/Documents/Documents/sos_system/eval/accuracy_audit_20261126/snapshots/D1-Carpark/hand_sos_tid109_424s.jpg"
+          "snapshot": "eval/accuracy_audit_20261126/snapshots/D1-Carpark/hand_sos_tid109_424s.jpg"
         },
         {
           "video": "D1-Carpark.mp4",
@@ -1055,7 +1055,7 @@
           "track_id": 101,
           "confidence": 0.9,
           "person_confidence": 0.83,
-          "snapshot": "/Users/developer/Library/Mobile Documents/com~apple~CloudDocs/Documents/Documents/sos_system/eval/accuracy_audit_20261126/snapshots/D1-Carpark/hand_sos_tid101_482s.jpg"
+          "snapshot": "eval/accuracy_audit_20261126/snapshots/D1-Carpark/hand_sos_tid101_482s.jpg"
         },
         {
           "video": "D1-Carpark.mp4",
@@ -1066,7 +1066,7 @@
           "track_id": 138,
           "confidence": 0.9,
           "person_confidence": 0.84,
-          "snapshot": "/Users/developer/Library/Mobile Documents/com~apple~CloudDocs/Documents/Documents/sos_system/eval/accuracy_audit_20261126/snapshots/D1-Carpark/hand_sos_tid138_517s.jpg"
+          "snapshot": "eval/accuracy_audit_20261126/snapshots/D1-Carpark/hand_sos_tid138_517s.jpg"
         },
         {
           "video": "D1-Carpark.mp4",
@@ -1077,7 +1077,7 @@
           "track_id": 140,
           "confidence": 0.9,
           "person_confidence": 0.72,
-          "snapshot": "/Users/developer/Library/Mobile Documents/com~apple~CloudDocs/Documents/Documents/sos_system/eval/accuracy_audit_20261126/snapshots/D1-Carpark/hand_sos_tid140_530s.jpg"
+          "snapshot": "eval/accuracy_audit_20261126/snapshots/D1-Carpark/hand_sos_tid140_530s.jpg"
         },
         {
           "video": "D1-Carpark.mp4",
@@ -1088,7 +1088,7 @@
           "track_id": 109,
           "confidence": 0.9,
           "person_confidence": 0.85,
-          "snapshot": "/Users/developer/Library/Mobile Documents/com~apple~CloudDocs/Documents/Documents/sos_system/eval/accuracy_audit_20261126/snapshots/D1-Carpark/hand_sos_tid109_564s.jpg"
+          "snapshot": "eval/accuracy_audit_20261126/snapshots/D1-Carpark/hand_sos_tid109_564s.jpg"
         },
         {
           "video": "D1-Carpark.mp4",
@@ -1099,7 +1099,7 @@
           "track_id": 152,
           "confidence": 0.9,
           "person_confidence": 0.89,
-          "snapshot": "/Users/developer/Library/Mobile Documents/com~apple~CloudDocs/Documents/Documents/sos_system/eval/accuracy_audit_20261126/snapshots/D1-Carpark/hand_sos_tid152_577s.jpg"
+          "snapshot": "eval/accuracy_audit_20261126/snapshots/D1-Carpark/hand_sos_tid152_577s.jpg"
         }
       ],
       "stage1_falls": [
@@ -1142,7 +1142,7 @@
           "track_id": 0,
           "confidence": 0.91,
           "person_confidence": 0.91,
-          "snapshot": "/Users/developer/Library/Mobile Documents/com~apple~CloudDocs/Documents/Documents/sos_system/eval/accuracy_audit_20261126/snapshots/D1-Stair-FL2 1/hand_sos_tid0_8s.jpg"
+          "snapshot": "eval/accuracy_audit_20261126/snapshots/D1-Stair-FL2 1/hand_sos_tid0_8s.jpg"
         },
         {
           "video": "D1-Stair-FL2 1.mp4",
@@ -1153,7 +1153,7 @@
           "track_id": 0,
           "confidence": 0.9,
           "person_confidence": 0.9,
-          "snapshot": "/Users/developer/Library/Mobile Documents/com~apple~CloudDocs/Documents/Documents/sos_system/eval/accuracy_audit_20261126/snapshots/D1-Stair-FL2 1/hand_sos_tid0_38s.jpg"
+          "snapshot": "eval/accuracy_audit_20261126/snapshots/D1-Stair-FL2 1/hand_sos_tid0_38s.jpg"
         },
         {
           "video": "D1-Stair-FL2 1.mp4",
@@ -1164,7 +1164,7 @@
           "track_id": 0,
           "confidence": 0.9,
           "person_confidence": 0.87,
-          "snapshot": "/Users/developer/Library/Mobile Documents/com~apple~CloudDocs/Documents/Documents/sos_system/eval/accuracy_audit_20261126/snapshots/D1-Stair-FL2 1/hand_sos_tid0_69s.jpg"
+          "snapshot": "eval/accuracy_audit_20261126/snapshots/D1-Stair-FL2 1/hand_sos_tid0_69s.jpg"
         },
         {
           "video": "D1-Stair-FL2 1.mp4",
@@ -1175,7 +1175,7 @@
           "track_id": 0,
           "confidence": 0.9,
           "person_confidence": 0.89,
-          "snapshot": "/Users/developer/Library/Mobile Documents/com~apple~CloudDocs/Documents/Documents/sos_system/eval/accuracy_audit_20261126/snapshots/D1-Stair-FL2 1/hand_sos_tid0_100s.jpg"
+          "snapshot": "eval/accuracy_audit_20261126/snapshots/D1-Stair-FL2 1/hand_sos_tid0_100s.jpg"
         },
         {
           "video": "D1-Stair-FL2 1.mp4",
@@ -1186,7 +1186,7 @@
           "track_id": 0,
           "confidence": 0.9,
           "person_confidence": 0.9,
-          "snapshot": "/Users/developer/Library/Mobile Documents/com~apple~CloudDocs/Documents/Documents/sos_system/eval/accuracy_audit_20261126/snapshots/D1-Stair-FL2 1/hand_sos_tid0_130s.jpg"
+          "snapshot": "eval/accuracy_audit_20261126/snapshots/D1-Stair-FL2 1/hand_sos_tid0_130s.jpg"
         },
         {
           "video": "D1-Stair-FL2 1.mp4",
@@ -1197,7 +1197,7 @@
           "track_id": 0,
           "confidence": 0.9,
           "person_confidence": 0.34,
-          "snapshot": "/Users/developer/Library/Mobile Documents/com~apple~CloudDocs/Documents/Documents/sos_system/eval/accuracy_audit_20261126/snapshots/D1-Stair-FL2 1/fall_tid0_145s.jpg"
+          "snapshot": "eval/accuracy_audit_20261126/snapshots/D1-Stair-FL2 1/fall_tid0_145s.jpg"
         },
         {
           "video": "D1-Stair-FL2 1.mp4",
@@ -1208,7 +1208,7 @@
           "track_id": 0,
           "confidence": 0.9,
           "person_confidence": 0.86,
-          "snapshot": "/Users/developer/Library/Mobile Documents/com~apple~CloudDocs/Documents/Documents/sos_system/eval/accuracy_audit_20261126/snapshots/D1-Stair-FL2 1/hand_sos_tid0_176s.jpg"
+          "snapshot": "eval/accuracy_audit_20261126/snapshots/D1-Stair-FL2 1/hand_sos_tid0_176s.jpg"
         }
       ],
       "stage1_falls": [
@@ -1237,7 +1237,7 @@
           "track_id": 2,
           "confidence": 0.9,
           "person_confidence": 0.83,
-          "snapshot": "/Users/developer/Library/Mobile Documents/com~apple~CloudDocs/Documents/Documents/sos_system/eval/accuracy_audit_20261126/snapshots/D1-Stair-FL2 2/hand_sos_tid2_4s.jpg"
+          "snapshot": "eval/accuracy_audit_20261126/snapshots/D1-Stair-FL2 2/hand_sos_tid2_4s.jpg"
         },
         {
           "video": "D1-Stair-FL2 2.mp4",
@@ -1248,7 +1248,7 @@
           "track_id": 7,
           "confidence": 0.9,
           "person_confidence": 0.87,
-          "snapshot": "/Users/developer/Library/Mobile Documents/com~apple~CloudDocs/Documents/Documents/sos_system/eval/accuracy_audit_20261126/snapshots/D1-Stair-FL2 2/hand_sos_tid7_10s.jpg"
+          "snapshot": "eval/accuracy_audit_20261126/snapshots/D1-Stair-FL2 2/hand_sos_tid7_10s.jpg"
         },
         {
           "video": "D1-Stair-FL2 2.mp4",
@@ -1259,7 +1259,7 @@
           "track_id": 2,
           "confidence": 0.9,
           "person_confidence": 0.87,
-          "snapshot": "/Users/developer/Library/Mobile Documents/com~apple~CloudDocs/Documents/Documents/sos_system/eval/accuracy_audit_20261126/snapshots/D1-Stair-FL2 2/hand_sos_tid2_53s.jpg"
+          "snapshot": "eval/accuracy_audit_20261126/snapshots/D1-Stair-FL2 2/hand_sos_tid2_53s.jpg"
         },
         {
           "video": "D1-Stair-FL2 2.mp4",
@@ -1270,7 +1270,7 @@
           "track_id": 2,
           "confidence": 0.9,
           "person_confidence": 0.84,
-          "snapshot": "/Users/developer/Library/Mobile Documents/com~apple~CloudDocs/Documents/Documents/sos_system/eval/accuracy_audit_20261126/snapshots/D1-Stair-FL2 2/hand_sos_tid2_83s.jpg"
+          "snapshot": "eval/accuracy_audit_20261126/snapshots/D1-Stair-FL2 2/hand_sos_tid2_83s.jpg"
         },
         {
           "video": "D1-Stair-FL2 2.mp4",
@@ -1281,7 +1281,7 @@
           "track_id": 0,
           "confidence": 0.9,
           "person_confidence": 0.87,
-          "snapshot": "/Users/developer/Library/Mobile Documents/com~apple~CloudDocs/Documents/Documents/sos_system/eval/accuracy_audit_20261126/snapshots/D1-Stair-FL2 2/hand_sos_tid0_90s.jpg"
+          "snapshot": "eval/accuracy_audit_20261126/snapshots/D1-Stair-FL2 2/hand_sos_tid0_90s.jpg"
         },
         {
           "video": "D1-Stair-FL2 2.mp4",
@@ -1292,7 +1292,7 @@
           "track_id": 11,
           "confidence": 0.9,
           "person_confidence": 0.89,
-          "snapshot": "/Users/developer/Library/Mobile Documents/com~apple~CloudDocs/Documents/Documents/sos_system/eval/accuracy_audit_20261126/snapshots/D1-Stair-FL2 2/hand_sos_tid11_137s.jpg"
+          "snapshot": "eval/accuracy_audit_20261126/snapshots/D1-Stair-FL2 2/hand_sos_tid11_137s.jpg"
         }
       ],
       "stage1_falls": []
@@ -1313,7 +1313,7 @@
           "track_id": 1,
           "confidence": 0.9,
           "person_confidence": 0.26,
-          "snapshot": "/Users/developer/Library/Mobile Documents/com~apple~CloudDocs/Documents/Documents/sos_system/eval/accuracy_audit_20261126/snapshots/E1-Hall 1/hand_sos_tid1_9s.jpg"
+          "snapshot": "eval/accuracy_audit_20261126/snapshots/E1-Hall 1/hand_sos_tid1_9s.jpg"
         },
         {
           "video": "E1-Hall 1.mp4",
@@ -1324,7 +1324,7 @@
           "track_id": 13,
           "confidence": 0.9,
           "person_confidence": 0.21,
-          "snapshot": "/Users/developer/Library/Mobile Documents/com~apple~CloudDocs/Documents/Documents/sos_system/eval/accuracy_audit_20261126/snapshots/E1-Hall 1/hand_sos_tid13_88s.jpg"
+          "snapshot": "eval/accuracy_audit_20261126/snapshots/E1-Hall 1/hand_sos_tid13_88s.jpg"
         }
       ],
       "stage1_falls": []
@@ -1389,7 +1389,7 @@
           "track_id": 4,
           "confidence": 0.9,
           "person_confidence": 0.25,
-          "snapshot": "/Users/developer/Library/Mobile Documents/com~apple~CloudDocs/Documents/Documents/sos_system/eval/accuracy_audit_20261126/snapshots/fall6/hand_sos_tid4_5s.jpg"
+          "snapshot": "eval/accuracy_audit_20261126/snapshots/fall6/hand_sos_tid4_5s.jpg"
         }
       ],
       "stage1_falls": []
@@ -1481,7 +1481,7 @@
           "track_id": 0,
           "confidence": 0.93,
           "person_confidence": 0.93,
-          "snapshot": "/Users/developer/Library/Mobile Documents/com~apple~CloudDocs/Documents/Documents/sos_system/eval/accuracy_audit_20261126/snapshots/rtsp_hand1/hand_sos_tid0_8s.jpg"
+          "snapshot": "eval/accuracy_audit_20261126/snapshots/rtsp_hand1/hand_sos_tid0_8s.jpg"
         }
       ],
       "stage1_falls": []
@@ -1511,7 +1511,7 @@
           "track_id": 0,
           "confidence": 0.9,
           "person_confidence": 0.81,
-          "snapshot": "/Users/developer/Library/Mobile Documents/com~apple~CloudDocs/Documents/Documents/sos_system/eval/accuracy_audit_20261126/snapshots/rtsp_hand3/hand_sos_tid0_4s.jpg"
+          "snapshot": "eval/accuracy_audit_20261126/snapshots/rtsp_hand3/hand_sos_tid0_4s.jpg"
         }
       ],
       "stage1_falls": []

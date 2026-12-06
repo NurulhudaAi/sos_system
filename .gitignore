@@ -22,8 +22,10 @@ venv/
 .idea/
 
 # Logs & snapshots (generated at runtime)
-logs/
-alerts/
+logs/*
+!logs/.gitkeep
+alerts/*
+!alerts/.gitkeep
 eval/**/snapshots/
 eval/**/*.jpg
 eval/**/*.png
@@ -33,7 +35,9 @@ videos/*
 !videos/.gitkeep
 eval/videos
 eval/videos/
+eval/scan_benchmark_verified/
 eval/scan_db_test/
+eval/scan_docker_test/
 eval/scan_e1_fix/
 eval/scan_regression_after_171c782_82b33bc/
 eval/scan_zero_config_kinematics/

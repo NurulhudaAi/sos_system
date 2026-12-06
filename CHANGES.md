@@ -1,3 +1,12 @@
+# Repository Cleanup & Git History Scrub — 2026-12-06
+
+| Area | File(s) | Change |
+|---|---|---|
+| Security | Git history, `archive/eval/stress_test_day6.py`, `eval/accuracy_audit_20261126/accuracy_report.json` | Purged historical RTSP camera credentials and campus IPs across all commits and blobs with `git-filter-repo`, and removed local `/Users/...` home paths from archived/audit files. |
+| Repo | `.gitignore`, `logs/.gitkeep`, `alerts/.gitkeep`, `README.md` | Merged all branches onto `main`, tracked `.gitkeep` placeholders for `logs/` and `alerts/`, and cleaned untracked runtime/test artifacts. 151 unit tests passing. |
+
+---
+
 # Hand SOS: Phone Held at Chest — 2026-12-05
 
 | Severity | File(s) | Change |
@@ -186,9 +195,9 @@ Pull requests #11–#14.
   - In-memory `ZONE_MANAGERS` registry enables hot-reloading zone definitions with 0s downtime without restarting inference.
   - `database.py`: Added `update_camera_zones(cam_id, zones)` and `get_camera_zones(cam_id)` persisting to `cctv_cameras.zones` in MongoDB Atlas.
   - `model_server.py`: Added `GET /api/camera/{cam_id}/frame` (snapshot capture for frontend drawing), `POST /api/camera/{cam_id}/zones` (zone persistence & hot-reload), and `GET /api/camera/{cam_id}/zones`.
-  - Built interactive visual zone editor tool: `scripts/zone_editor.html`.
+  - Built interactive visual zone editor tool: `archive/scripts/zone_editor.html`.
 
 ## Still open (not code, needs you to act)
-- **Rotate the MongoDB Atlas password and purge `.env` from git history** with `git filter-repo` or BFG — this is the highest-priority item overall and isn't a code fix.
-- **Rotate the camera / NVR password** — the RTSP credentials removed from scripts in #11 are still in this public repo's git history (first added in #9). Removing them from code does not revoke them.
+- **Force-push the scrubbed Git history and rotate legacy camera / NVR passwords** — historical RTSP credentials have been purged from Git history via `git-filter-repo`; force-push `--all` and `--tags` to the remote and rotate any camera password that is still active on the NVR.
+- **Migrate the live MongoDB TTL index** — review with the backend team, then run `python3 scripts/migrate_incident_ttl.py --apply` so unfinished incidents are not deleted after 30 days.
 - **`record_only_dangerous: true`** in `thresholds.yaml` — only critical events are recorded. Set it to `false` temporarily during lab testing so test events are visible, then switch it back.

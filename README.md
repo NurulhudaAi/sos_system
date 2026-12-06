@@ -122,6 +122,7 @@ sos_system/
 │   └── thresholds.yaml          # Sensitivity / timing / model settings for every detector
 │
 ├── models/                      # Model weights (*.pt are git-ignored; see Getting Started)
+├── docs/                        # Annotation and FallGuard training guides
 ├── scripts/                     # Operational scripts (dataset recording, training, DB sync)
 ├── eval/                        # Evaluation harnesses, labels, and benchmark reports
 ├── tests/                       # Unit tests (no models, DB, or network required)
@@ -257,7 +258,7 @@ Production checklist:
 
 ## 10. Known Issues & Bottlenecks
 
-1. **Credentials in Git history (highest priority)** — older commits may contain secrets. Rotate the MongoDB Atlas user password and camera credentials, and clean history with `git-filter-repo` or BFG Repo-Cleaner.
+1. **Rotate legacy camera / NVR credentials** — historical RTSP credentials have been purged from Git history (`git-filter-repo`), but if any camera or NVR still uses an old password from early testing, rotate it on the device and force-push the cleaned history to the remote (`git push --force --all && git push --force --tags`).
 2. **Model weight distribution** — `models/*.pt` is git-ignored, so fresh clones lack the fine-tuned weights. A download script or shared storage (Cloud Storage / Hugging Face) is recommended.
 3. **Track ID switches during falls** — the bbox changes shape quickly during a fall and RTSP frame drops can break IoU matching. The Hungarian tracker with centroid fallback mitigates this; watch cameras with unstable networks.
 4. **Compute load with many cameras** — YOLO pose + YOLO object + MediaPipe on every frame is expensive. Raise `general.frame_skip` in `config/thresholds.yaml` or use `yolov8n-pose.pt`.

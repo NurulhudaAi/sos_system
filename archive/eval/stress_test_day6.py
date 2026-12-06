@@ -385,7 +385,7 @@ def run_test_4_concurrent_server_load(num_streams: int = 4, requests_per_stream:
 def main():
     test_video = ROOT / "eval" / "videos" / "D1-1st-Floor.mp4"
     if not test_video.exists():
-        test_video = Path("/Users/developer/Downloads/Today dataset videos/D1-1st-Floor.mp4")
+        test_video = Path.home() / "Downloads" / "Today dataset videos" / "D1-1st-Floor.mp4"
 
     print(f"Starting Day 6 Stress & Performance Suite...")
     print(f"Video Source: {test_video}")
