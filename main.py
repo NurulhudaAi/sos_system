@@ -737,7 +737,6 @@ def main(src:str, port:int=8081, location:str="", cam_id:str="", use_vlc:bool=Fa
                                             notes=f"Subject recovered and stood up at t={now_t:.1f}s (upright angle={fr.get('spine_angle')}deg)",
                                             post_event_status="RECOVERED_STAND_UP",
                                             recovery_snapshot_url=rec_b64,
-                                            recovery_image_path=rec_file,
                                         )
                                         print(f"  [RECOVERY PROOF] Saved snapshot proof for {af['uuid'][:8]} -> {rec_file or 'base64'}")
                                     except Exception as e:
@@ -903,8 +902,6 @@ def main(src:str, port:int=8081, location:str="", cam_id:str="", use_vlc:bool=Fa
                                             "originalSeverity": ev_sev_int,
                                             "severity_name":    ev_sev.upper(),
                                             "snapshotUrl":      b64_snap,
-                                            "imagePath":        snap_file,
-                                            "snapshot_file":    snap_file,
                                             "gesture":          ev_type,
                                             "fused_signals":    ["hand_sos", "pose_sos"] if is_pose_fused else ["hand_sos"],
                                             "bbox":             [int(v) for v in bbox],
@@ -1007,8 +1004,6 @@ def main(src:str, port:int=8081, location:str="", cam_id:str="", use_vlc:bool=Fa
                                         "severity_name":     ev_sev.upper(),
                                         "person_confidence": conf,
                                         "snapshotUrl":       b64_snap,
-                                        "imagePath":         snap_file,
-                                        "snapshot_file":     snap_file,
                                         "gesture":           g_opt,
                                         "fused_signals":     ["pose_sos", "hand_sos"] if is_hand_co_active else ["pose_sos"],
                                         "time_held":         held_s,
@@ -1164,8 +1159,6 @@ def main(src:str, port:int=8081, location:str="", cam_id:str="", use_vlc:bool=Fa
                                             "track_id":          tid,
                                             "person_confidence": conf,
                                             "snapshotUrl":       b64_snap,
-                                            "imagePath":         snap_file,
-                                            "snapshot_file":     snap_file,
                                             "bbox":              [int(v) for v in bbox],
                                             "bbox_norm":         [round(bbox[0]/w, 4), round(bbox[1]/h, 4), round(bbox[2]/w, 4), round(bbox[3]/h, 4)],
                                             "frame_size":        [w, h],
@@ -1257,7 +1250,6 @@ def main(src:str, port:int=8081, location:str="", cam_id:str="", use_vlc:bool=Fa
                                             f"at t={laf.get('last_seen_ts', frame_ts):.1f}s without confirmed standing recovery."
                                         ),
                                         last_seen_snapshot_url=last_b64,
-                                        last_seen_image_path=last_file,
                                     )
                                     print(f"  [UNKNOWN] Incident {laf['uuid'][:8]} marked Unknown (UNKNOWN_SUBJECT_LOST)")
                                 except Exception as e:

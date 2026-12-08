@@ -195,7 +195,13 @@ def _create_indexes(db):
         logger.warning(f"Index creation warning: {e}")
 
 
-# ─── Write: Incident (PRD Schema) ────────────────────────────────────────────
+_LOCAL_PATH_META_KEYS = (
+    "imagePath",
+    "image_path",
+    "snapshot_file",
+    "recoveryImagePath",
+    "lastSeenImagePath",
+)
 
 def insert_incident(
     event_uuid:     str,
@@ -250,22 +256,18 @@ def insert_incident(
     if "source" in meta and isinstance(meta["source"], str):
         meta["source"] = mask_url(meta["source"])
 
-    img_p = meta.get("image_path") or meta.get("imagePath")
-    s_url = meta.get("snapshotUrl")
+    img_p = meta.pop("image_path", None) or meta.pop("imagePath", None) or meta.pop("snapshot_file", None)
+    for _k in _LOCAL_PATH_META_KEYS:
+        meta.pop(_k, None)
+    s_url = meta.pop("snapshotUrl", None)
     raw_b64_in = meta.pop("snapshot_base64", None)
     if not s_url and raw_b64_in:
         s_url = raw_b64_in if str(raw_b64_in).startswith("data:image") else f"data:image/jpeg;base64,{raw_b64_in}"
     if not s_url and img_p:
-        if str(img_p).startswith("data:image"):
+        if str(img_p).startswith(("data:image", "http://", "https://")):
             s_url = str(img_p)
         else:
             s_url = path_to_snapshot_url(img_p)
-
-    # [PROD] Prevent 4x Base64 document bloat: keep `snapshotUrl` at top-level only
-    # and strip giant data-URIs out of nested `metadata`.
-    meta.pop("snapshotUrl", None)
-    if isinstance(meta.get("imagePath"), str) and meta["imagePath"].startswith("data:image"):
-        meta.pop("imagePath", None)
 
     # Harmonize metadata fields to match frontend expectation
     if "source_id" in meta and "cameraId" not in meta:
@@ -475,6 +477,7 @@ def get_event_by_uuid(event_uuid: str) -> Optional[Dict]:
 
 VALID_STATES = (
     "Open",
+    "Escalated",
     "InReview",
     "InProgress",
     "Recovered",
@@ -483,6 +486,7 @@ VALID_STATES = (
     "Closed",
     "Archived",
 )
+_AUTO_UPDATABLE_STATES = ["Open", "InReview", "Escalated"]
 
 
 def acknowledge_event(event_id: str, notes: str = "") -> bool:
@@ -549,23 +553,29 @@ def resolve_incident(
         if post_event_status:
             update_doc["post_event_status"] = post_event_status
             update_doc["metadata.post_event_status"] = post_event_status
-        if recovery_snapshot_url:
-            update_doc["recoverySnapshotUrl"] = recovery_snapshot_url
+        rec_url = recovery_snapshot_url
+        if not rec_url and recovery_image_path:
+            if str(recovery_image_path).startswith(("data:image", "http://", "https://")):
+                rec_url = str(recovery_image_path)
+            else:
+                rec_url = path_to_snapshot_url(recovery_image_path)
+        if rec_url:
+            update_doc["recoverySnapshotUrl"] = rec_url
             if os.getenv("STORE_RAW_BASE64", "false").strip().lower() in ("1", "true", "yes"):
-                raw_rec_b64 = recovery_snapshot_url.split(",", 1)[1] if "," in str(recovery_snapshot_url) else str(recovery_snapshot_url)
+                raw_rec_b64 = rec_url.split(",", 1)[1] if "," in str(rec_url) else str(rec_url)
                 update_doc["recovery_snapshot_base64"] = raw_rec_b64
-        if recovery_image_path:
-            update_doc["recoveryImagePath"] = str(recovery_image_path)
-            update_doc["metadata.recoveryImagePath"] = str(recovery_image_path)
         if extra_meta:
             for k, v in extra_meta.items():
+                if k in _LOCAL_PATH_META_KEYS:
+                    continue
                 update_doc[f"metadata.{k}"] = _bson_safe(v)
 
         # [PROD] Guard: AI auto_recovery must NOT overwrite incidents already claimed
-        # or closed by a human operator (InProgress, Resolved, Closed, Archived).
+        # or closed by a human operator (InProgress, Resolved, Closed, Archived),
+        # while still resolving unclaimed auto-escalated incidents (Escalated).
         query_filter: Dict[str, Any] = {"event_uuid": event_uuid}
         if resolved_by == "auto_recovery":
-            query_filter["state"] = {"$in": ["Open", "InReview"]}
+            query_filter["state"] = {"$in": list(_AUTO_UPDATABLE_STATES)}
 
         result = db[INCIDENTS_COLLECTION].update_one(
             query_filter,
@@ -599,25 +609,30 @@ def mark_incident_unknown(
             "resolutionNotes": notes,
             "updatedAt_sys": _utcnow(),
         }
-        if last_seen_snapshot_url:
-            update_doc["lastSeenSnapshotUrl"] = last_seen_snapshot_url
+        last_url = last_seen_snapshot_url
+        if not last_url and last_seen_image_path:
+            if str(last_seen_image_path).startswith(("data:image", "http://", "https://")):
+                last_url = str(last_seen_image_path)
+            else:
+                last_url = path_to_snapshot_url(last_seen_image_path)
+        if last_url:
+            update_doc["lastSeenSnapshotUrl"] = last_url
             if os.getenv("STORE_RAW_BASE64", "false").strip().lower() in ("1", "true", "yes"):
                 raw_last_b64 = (
-                    last_seen_snapshot_url.split(",", 1)[1]
-                    if "," in str(last_seen_snapshot_url)
-                    else str(last_seen_snapshot_url)
+                    last_url.split(",", 1)[1]
+                    if "," in str(last_url)
+                    else str(last_url)
                 )
                 update_doc["last_seen_snapshot_base64"] = raw_last_b64
-        if last_seen_image_path:
-            update_doc["lastSeenImagePath"] = str(last_seen_image_path)
-            update_doc["metadata.lastSeenImagePath"] = str(last_seen_image_path)
         if extra_meta:
             for k, v in extra_meta.items():
+                if k in _LOCAL_PATH_META_KEYS:
+                    continue
                 update_doc[f"metadata.{k}"] = _bson_safe(v)
 
-        # [PROD] Guard: only mark Unknown if incident is still Open / InReview
+        # [PROD] Guard: only mark Unknown if incident is still unclaimed
         result = db[INCIDENTS_COLLECTION].update_one(
-            {"event_uuid": event_uuid, "state": {"$in": ["Open", "InReview"]}},
+            {"event_uuid": event_uuid, "state": {"$in": list(_AUTO_UPDATABLE_STATES)}},
             {"$set": update_doc},
         )
         logger.warning(f"Incident {event_uuid} marked Unknown ({reason}): {notes}")
@@ -641,6 +656,8 @@ def update_incident_notes(
         }
         if extra_meta:
             for k, v in extra_meta.items():
+                if k in _LOCAL_PATH_META_KEYS:
+                    continue
                 update_set[f"metadata.{k}"] = _bson_safe(v)
 
         result = db[INCIDENTS_COLLECTION].update_one(
