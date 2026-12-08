@@ -200,24 +200,44 @@ class AuditFixes11To18LogicAndLeakTests(unittest.TestCase):
     """Covers Logic, DB, Leak, and Performance Fixes #11–#18."""
 
     def test_fix11_auto_recovery_and_unknown_do_not_overwrite_operator_state(self):
-        """#11: resolve_incident(auto_recovery) and mark_incident_unknown only match Open/InReview."""
+        """#11: resolve_incident(auto_recovery) and mark_incident_unknown match unclaimed states (Open/InReview/Escalated) and omit local file paths."""
         fake_col = mock.MagicMock()
         fake_col.update_one.return_value = mock.Mock(modified_count=0)
         fake_db = {database.INCIDENTS_COLLECTION: fake_col}
 
         with mock.patch.object(database, "_get_db", return_value=fake_db):
-            database.resolve_incident("uuid-1", resolved_by="auto_recovery", notes="stood up")
-            flt_auto = fake_col.update_one.call_args_list[0][0][0]
-            self.assertEqual(flt_auto["state"], {"$in": ["Open", "InReview"]})
+            database.resolve_incident(
+                "uuid-1",
+                resolved_by="auto_recovery",
+                notes="stood up",
+                recovery_snapshot_url="data:image/jpeg;base64,AAA",
+                recovery_image_path="/local/path/recovery_1.jpg",
+                extra_meta={"imagePath": "/local/path/fall_1.jpg", "snapshot_file": "/local/path/fall_1.jpg"},
+            )
+            flt_auto, upd_auto = fake_col.update_one.call_args_list[0][0]
+            self.assertEqual(flt_auto["state"], {"$in": ["Open", "InReview", "Escalated"]})
+            self.assertEqual(upd_auto["$set"]["recoverySnapshotUrl"], "data:image/jpeg;base64,AAA")
+            self.assertNotIn("recoveryImagePath", upd_auto["$set"])
+            self.assertNotIn("metadata.recoveryImagePath", upd_auto["$set"])
+            self.assertNotIn("metadata.imagePath", upd_auto["$set"])
+            self.assertNotIn("metadata.snapshot_file", upd_auto["$set"])
 
             # Human operator resolution CAN still resolve an InProgress incident
             database.resolve_incident("uuid-1", resolved_by="operator_jane", notes="handled")
             flt_op = fake_col.update_one.call_args_list[1][0][0]
             self.assertNotIn("state", flt_op)
 
-            database.mark_incident_unknown("uuid-1", reason="UNKNOWN_SUBJECT_LOST")
-            flt_unk = fake_col.update_one.call_args_list[2][0][0]
-            self.assertEqual(flt_unk["state"], {"$in": ["Open", "InReview"]})
+            database.mark_incident_unknown(
+                "uuid-1",
+                reason="UNKNOWN_SUBJECT_LOST",
+                last_seen_snapshot_url="data:image/jpeg;base64,BBB",
+                last_seen_image_path="/local/path/unknown_1.jpg",
+            )
+            flt_unk, upd_unk = fake_col.update_one.call_args_list[2][0]
+            self.assertEqual(flt_unk["state"], {"$in": ["Open", "InReview", "Escalated"]})
+            self.assertEqual(upd_unk["$set"]["lastSeenSnapshotUrl"], "data:image/jpeg;base64,BBB")
+            self.assertNotIn("lastSeenImagePath", upd_unk["$set"])
+            self.assertNotIn("metadata.lastSeenImagePath", upd_unk["$set"])
 
     def test_fix12_env_manager_validates_64_hex_rtsp_secret_and_prod_ai_key(self):
         """#12: EnvManager rejects non-hex/32-char RTSP_SECRET and missing AI_SERVICE_KEY in prod."""
@@ -301,7 +321,8 @@ class AuditFixes11To18LogicAndLeakTests(unittest.TestCase):
                     "source_id": "rtsp://user:secret@10.0.0.9/live",
                     "snapshotUrl": big_b64,
                     "snapshot_base64": "A" * 2048,
-                    "imagePath": big_b64,
+                    "imagePath": "/local/path/fall.jpg",
+                    "snapshot_file": "/local/path/fall.jpg",
                 },
             )
         inserted_doc = fake_col.update_one.call_args[0][1]["$setOnInsert"]  # idempotent upsert
@@ -310,6 +331,7 @@ class AuditFixes11To18LogicAndLeakTests(unittest.TestCase):
         self.assertNotIn("snapshotUrl", inserted_doc["metadata"])
         self.assertNotIn("snapshot_base64", inserted_doc["metadata"])
         self.assertNotIn("imagePath", inserted_doc["metadata"])
+        self.assertNotIn("snapshot_file", inserted_doc["metadata"])
         self.assertNotIn("secret", inserted_doc["metadata"]["source_id"])
         self.assertNotIn("secret", inserted_doc["metadata"]["cameraId"])
 
